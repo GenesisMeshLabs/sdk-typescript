@@ -118,9 +118,11 @@ change also needs a changelog fragment (`changelog.d/<version>/<name>.md`).
 
 ### A record kind verified offline
 
-1. **Vectors and registry.** Copy the core's `field_registry.json` and the kind's suite
-   into `tests/fixtures/conformance/`, then run `npm run sync:registry`. This regenerates
-   `canonical-registry.ts`, including `ENTRY_KINDS`, so `EntryKind` gains the kind.
+1. **Vectors and registry.** Pin the core release's contract bundle:
+   `python scripts/gm_contract.py sync --version X.Y.Z --verify-signature` copies the
+   suites into `tests/fixtures/conformance/` and runs `npm run sync:registry`, which
+   regenerates `canonical-registry.ts`, including `ENTRY_KINDS`, so `EntryKind` gains
+   the kind (see `CONTRIBUTING.md`).
    *Check:* `tests/field_registry.test.ts` fails when the registry is stale.
 2. **Wire interfaces.** Add the record interface and its reason or code unions to
    `types.ts`.
@@ -170,12 +172,14 @@ yet compares the unions with the core's error codes.
 
 ### A conformance suite or vector update
 
-1. Copy the core's files into `tests/fixtures/conformance/` unchanged, then run
-   `npm run sync:registry`.
+1. Move the pin: `python scripts/gm_contract.py sync --version X.Y.Z
+   --verify-signature`, then `python scripts/gm_contract.py fragment --write`. Never
+   edit the copies in `tests/fixtures/conformance/`.
 2. For a TypeScript-only fixture, use `scripts/generate_vectors.py`.
 
-*Checks:* the suite's `*-conformance.test.ts`, and `tests/field_registry.test.ts` for
-the registry. The core's interop workflow compares the copies byte for byte.
+*Checks:* the suite's `*-conformance.test.ts`, `tests/field_registry.test.ts` for the
+registry, and CI's "Contract bundle": the copies match the pin and every vector the
+`governed` tier requires ran (`python scripts/gm_contract.py conformance`).
 
 ### Holder or outbox behaviour
 

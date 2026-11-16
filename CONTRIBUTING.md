@@ -50,8 +50,40 @@ code, and **where a change goes**: the files a new record kind, route, error
 code, vector update or holder change touches, and the check that fails if one
 is missed. Read it before adding or changing source files.
 
-`src/canonical-registry.ts` is generated: run `npm run sync:registry` after
-copying the core's `field_registry.json` into `tests/fixtures/conformance/`.
+`src/canonical-registry.ts` is generated from the `field_registry.json` suite;
+`gm_contract.py sync` runs `npm run sync:registry` for you (see *Contract
+bundle* below).
+
+---
+
+## Contract bundle
+
+The vector suites in `tests/fixtures/conformance/` are copies of the core's
+contract bundle, pinned in `contract-bundle/bundle.lock`
+(`contract-bundle/consumer.json` names the files; `scripts/gm_contract.py` is
+the core's tool, vendored). Never edit the copies: move the pin.
+
+```sh
+python scripts/gm_contract.py status                  # the pin and the newest released bundle
+python scripts/gm_contract.py sync --version X.Y.Z --verify-signature   # pin a core release
+python scripts/gm_contract.py fragment --write        # its changelog fragment
+python scripts/gm_contract.py conformance             # what CI's "Contract bundle" runs
+```
+
+`sync` copies the files, runs `node scripts/sync-canonical-registry.mjs` and
+writes the lock; `--verify-signature` needs `cosign`. While a core change is
+unreleased, `sync --core-ref <commit on core main>` pins that commit (it
+cannot be released), and `sync --core-path ../genesismesh` tries a local core
+checkout (its lock fails CI, so it cannot be merged by accident).
+`conformance` runs the Jest suite after `npm ci`.
+
+CI's "Contract bundle" checks the copies against the pin online and that the
+tests ran every vector the `governed` tier requires (receipts). "Live
+contract" runs the end-to-end tests against the core commit the pin names.
+Two scheduled workflows are never required: `canary.yml` runs the vectors
+and the end-to-end tests against core `main` and opens an issue when they
+break, and `contract-pin.yml` opens an issue when the core releases a newer
+bundle.
 
 ---
 

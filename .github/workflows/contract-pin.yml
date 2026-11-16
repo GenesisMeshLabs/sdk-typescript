@@ -1,0 +1,49 @@
+name: Contract pin
+
+# When the core releases a newer contract bundle than the pin, open (or comment
+# on) an issue with the commands that move the pin. No bot opens the pull
+# request (decision 4.2 of the core's plan v1.11.0); a maintainer runs them.
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+  repository_dispatch:
+    types: [contract-bundle-published]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  newer-bundle:
+    name: Newer contract bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Open or update the issue when a newer bundle is released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          newer="$(python3 scripts/gm_contract.py latest --if-newer)"
+          if [ -z "$newer" ]; then
+            python3 scripts/gm_contract.py status
+            exit 0
+          fi
+          title="Contract bundle $newer is released"
+          body="$(printf '%s\n' \
+            "The core released contract bundle $newer; this repository pins $(python3 scripts/gm_contract.py status | head -n 1)." \
+            "" \
+            "Move the pin on a branch, run the tests and open a pull request:" \
+            "" \
+            '```bash' \
+            "python3 scripts/gm_contract.py sync --version $newer --verify-signature" \
+            "python3 scripts/gm_contract.py fragment --write" \
+            "python3 scripts/gm_contract.py conformance" \
+            '```')"
+          number="$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)"
+          if [ -n "$number" ]; then
+            echo "Issue #$number is open"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

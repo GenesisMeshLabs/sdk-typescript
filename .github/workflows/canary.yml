@@ -1,0 +1,83 @@
+name: Canary
+
+# Early warning, never a required check: the conformance vectors and the live
+# contract test against core main, which may move ahead of the pinned contract
+# bundle. A failure opens (or comments on) the issue
+# "Canary: core main breaks sdk-typescript"; the pinned main stays green.
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  canary:
+    name: Against core main
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # Docker Hub's official image, from Google's Docker Hub mirror (as in ci.yml).
+        image: mirror.gcr.io/library/postgres:17
+        env:
+          POSTGRES_USER: genesis
+          POSTGRES_PASSWORD: genesis
+          POSTGRES_DB: gm_sdk_ha
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U genesis -d gm_sdk_ha"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GenesisMeshLabs/genesismesh
+          ref: main
+          path: core
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.x"
+          cache: npm
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - name: The vectors of core main
+        run: |
+          set -euo pipefail
+          python3 scripts/gm_contract.py sync --core-path core --no-lock
+          python3 scripts/gm_contract.py conformance --no-lock-check
+      - run: python -m pip install -e "./core[postgres]"
+      - name: Install nginx (load balancer for the HA test)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q nginx
+          sudo systemctl stop nginx || true
+      - name: The SDK against a Network Authority from core main
+        run: npm run test:e2e
+        env:
+          GM_E2E_PYTHON: python
+          GM_E2E_HA_DATABASE_URL: postgresql://genesis:genesis@localhost:5432/gm_sdk_ha
+          GM_E2E_REQUIRED: "1"
+      - name: Open or update the canary issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="Canary: core main breaks sdk-typescript"
+          core="$(git -C core rev-parse HEAD)"
+          body="The canary failed against core main at $core: $RUN_URL. The pinned contract bundle is unaffected; see the core's versioning.md."
+          number="$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
