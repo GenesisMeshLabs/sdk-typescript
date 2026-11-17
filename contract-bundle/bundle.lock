@@ -1,0 +1,56 @@
+{
+  "archive": {
+    "name": "genesis-mesh-contract-1.11.0.tar",
+    "sha256": "7d5ddf84cb4b9537286ea636b7f52518784ac3e3e117ba697181782f7f5f0d8b"
+  },
+  "bundle_version": "1.11.0",
+  "contract_digest": "sha256:9016a3669c619bd02cf6610a87e012c3541fafa63e4b69a31123269bd4823350",
+  "core_commit": "786ffa789f91721ecb411acd34434622a6e37b1b",
+  "core_tag": "v1.11.0",
+  "files": {
+    "tests/fixtures/conformance/admin_auth.json": {
+      "from": "conformance/vectors/admin_auth.json",
+      "sha256": "f75219dc405a1e3ab87c34f79d93333bc374172b56c42142859fa06ad8e69604"
+    },
+    "tests/fixtures/conformance/audit.json": {
+      "from": "conformance/vectors/audit.json",
+      "sha256": "21d85c695b2db30f6d82f96774636daef9287a120662ed67d021fb26ba849b5e"
+    },
+    "tests/fixtures/conformance/canonical.json": {
+      "from": "conformance/vectors/canonical.json",
+      "sha256": "706f8118c10abadae8f9238c20a4c4d3c5ffd7191f6b32c06ac51c1a298dc98b"
+    },
+    "tests/fixtures/conformance/consensus.json": {
+      "from": "conformance/vectors/consensus.json",
+      "sha256": "99be28b5655cf2745d35eb0618232919921b69136545f0a5b9a4ad02f356edc7"
+    },
+    "tests/fixtures/conformance/field_registry.json": {
+      "from": "conformance/vectors/field_registry.json",
+      "sha256": "52ac07ace4674dba5747a4d3d5529e84e74cd8b8f8662e1c7358e8e202ae022c"
+    },
+    "tests/fixtures/conformance/grants.json": {
+      "from": "conformance/vectors/grants.json",
+      "sha256": "6d0a69e4066175b9e0e47913ea44e19797e8dd6b31cef5a7ab4dd9bc0faf43ce"
+    },
+    "tests/fixtures/conformance/interop.json": {
+      "from": "conformance/vectors/interop.json",
+      "sha256": "d7d2886f27eb129bc8ff6d130967e95976dcb98ba2af5fa814fe63bb1648bf73"
+    },
+    "tests/fixtures/conformance/out_of_band.json": {
+      "from": "conformance/vectors/out_of_band.json",
+      "sha256": "79ad173a6934d6f445f77a7aee41cd1358b16da37c0fa726615ceb32bee636e5"
+    },
+    "tests/fixtures/conformance/remediation.json": {
+      "from": "conformance/vectors/remediation.json",
+      "sha256": "ca60780a1f7dadf86e399602a5e27f47f1fdbcc4960df316333904fee2b9b00c"
+    },
+    "tests/fixtures/conformance/vouching.json": {
+      "from": "conformance/vectors/vouching.json",
+      "sha256": "fc1cf7dc5cb3939a162483f316a7fa8bab3527fed8b1d0118bce370faae88e58"
+    }
+  },
+  "manifest_sha256": "ad45518635f24078f7f335216b87df3dc44f75bd288826782f8557ae5ef3f00f",
+  "schema": "gm.contract.lock/1",
+  "source": "release",
+  "tool_sha256": "315471960dc94b37889dd842d0c95df726a7c11dbc96afd2f71ab63d627e052e"
+}

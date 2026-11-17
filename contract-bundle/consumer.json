@@ -1,0 +1,53 @@
+{
+  "schema": "gm.contract.consumer/1",
+  "component": "sdk-typescript",
+  "tiers": [
+    "governed"
+  ],
+  "tool_path": "scripts/gm_contract.py",
+  "files": {
+    "conformance/vectors/admin_auth.json": "tests/fixtures/conformance/admin_auth.json",
+    "conformance/vectors/audit.json": "tests/fixtures/conformance/audit.json",
+    "conformance/vectors/canonical.json": "tests/fixtures/conformance/canonical.json",
+    "conformance/vectors/consensus.json": "tests/fixtures/conformance/consensus.json",
+    "conformance/vectors/field_registry.json": "tests/fixtures/conformance/field_registry.json",
+    "conformance/vectors/grants.json": "tests/fixtures/conformance/grants.json",
+    "conformance/vectors/interop.json": "tests/fixtures/conformance/interop.json",
+    "conformance/vectors/out_of_band.json": "tests/fixtures/conformance/out_of_band.json",
+    "conformance/vectors/remediation.json": "tests/fixtures/conformance/remediation.json",
+    "conformance/vectors/vouching.json": "tests/fixtures/conformance/vouching.json"
+  },
+  "regenerate": [
+    [
+      "node",
+      "scripts/sync-canonical-registry.mjs"
+    ]
+  ],
+  "conformance": [
+    [
+      "node",
+      "--experimental-vm-modules",
+      "node_modules/jest/bin/jest.js",
+      "--config",
+      "jest.config.cjs"
+    ]
+  ],
+  "streams": {
+    "default": {
+      "tag_prefix": "v",
+      "version_from": "VERSION",
+      "changelog_root": ".",
+      "release_branch": "release/",
+      "paths": [
+        "src/",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+        "VERSION"
+      ]
+    }
+  },
+  "version_policy": {
+    "kind": "follow-core"
+  }
+}

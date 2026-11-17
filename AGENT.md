@@ -172,9 +172,11 @@ with an inherited `declarationDir`. Do not add `extends` to `tsconfig.cjs.json`.
 
 ## Release process
 
-The core and all official SDKs share one coordinated version, and the core
-leads: CI refuses a version ahead of the core's (`release-train`), and the
-publish workflow refuses a tag the core has not tagged first. `VERSION`,
+From 1.11.0 the SDK releases on its own, against the contract bundle it pins
+(the core's `docs/development/versioning.md`). CI's `release-train` check
+(`gm_contract.py release-check`) keeps `VERSION` within the pinned bundle's
+minor; on a release branch it also needs a released pin, the version's
+`CHANGELOG.md` section and a change since the previous tag. `VERSION`,
 `package.json`, `package-lock.json` and the release tag must match
 (`npm run check:version`).
 
@@ -183,9 +185,9 @@ publish workflow refuses a tag the core has not tagged first. `VERSION`,
 - The release pull request (branch `release/<version>`) folds the fragments
   into `CHANGELOG.md` with `python scripts/changelog.py release`, and removes
   any "*Unreleased.*" marker from `README.md` and `docs/`.
-- The Maintainer tags `vX.Y.Z` after the core's tag; `publish.yml` builds,
-  checks the package, runs the tests, publishes to npm with provenance and
-  creates the GitHub release.
+- The Maintainer tags `vX.Y.Z`; `publish.yml` runs `release-check --release
+  --tag`, builds, checks the package, runs the tests, publishes to npm with
+  provenance and creates the GitHub release.
 
 See the core's `docs/development/versioning.md`.
 
@@ -209,9 +211,13 @@ When acting as an AI coding agent in this repository:
    field, prerequisite call), add it to the "Known constraints" table in this
    file AND cover it with a negative test.
 9. Confirm before destructive operations. Approval once does not generalize.
-10. Validate TypeScript SDK output with the Python-generated fixtures in
-    `tests/fixtures/`, the SDK unit tests and `npm run test:e2e`. Regenerate the
-    fixtures with `scripts/generate_vectors.py` using the core Python environment.
+10. Validate TypeScript SDK output with the conformance vectors, the
+    Python-generated fixtures in `tests/fixtures/`, the SDK unit tests and
+    `npm run test:e2e`. The vectors in `tests/fixtures/conformance/` come from the
+    contract bundle this repository pins (`contract-bundle/bundle.lock`):
+    `python scripts/gm_contract.py sync` copies them and regenerates the
+    registry. Never edit the copies by hand. Regenerate the other fixtures with
+    `scripts/generate_vectors.py` using the core Python environment.
     The core conformance runner validates Python suites and does not support a
     `--sdk typescript` option.
 

@@ -9,3 +9,8 @@ src/canonical-registry.ts linguist-generated=true
 # etc/genesis-mesh-sdk.api.md is generated too, but stays expanded: its diff is the API review.
 etc/baseline/** linguist-generated=true
 package-lock.json linguist-generated=true
+# The pinned contract bundle and its copies: byte for byte as released, so their
+# hashes match contract-bundle/bundle.lock on every platform.
+contract-bundle/** -text
+scripts/gm_contract.py -text
+tests/fixtures/conformance/*.json -text
