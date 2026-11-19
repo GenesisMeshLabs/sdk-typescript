@@ -252,8 +252,9 @@ function guardNote(dropped: readonly string[]): string {
  * it, or (1.3.1) it is JSON the NA would not read alike (`StrictJsonError`).
  */
 function unrecordable(executionParameters: Record<string, unknown>, outcomeDetail: string | null): boolean {
-  if (checkMetadataOnly(executionParameters, outcomeDetail) !== null) return true;
   try {
+    // The guard sizes the metadata by its JSON, which a value with no JSON form (a Date, a Map) has not.
+    if (checkMetadataOnly(executionParameters, outcomeDetail) !== null) return true;
     // As deep as a record holds them.
     checkSignable({ execution_parameters: executionParameters, outcome_detail: outcomeDetail });
     return false;

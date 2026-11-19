@@ -62,7 +62,7 @@ export function pythonFloatRepr(value: number): string {
  * `pythonFloat` forces float repr for an integral value the NA sent as a float.
  */
 function pythonNumber(value: number, pythonFloat = false): string {
-  if (!Number.isFinite(value)) throw new Error('canonical JSON cannot encode a non-finite number');
+  if (!Number.isFinite(value)) throw new StrictJsonError('non_finite_number', 'canonical JSON cannot encode a non-finite number');
   const text = JSON.stringify(value);
   if (!pythonFloat && /^-?\d+$/.test(text)) return text;
   return pythonFloatRepr(value);
@@ -172,21 +172,21 @@ function encodeJson(value: unknown, ascii: boolean): string {
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (Array.isArray(value)) return '[' + value.map((v, i) => member(value, String(i), v, ascii)).join(',') + ']';
   if (typeof value === 'object') {
-    // Only plain objects are data. A Date, Map, Set, typed array or class instance has no own
-    // enumerable keys that say what it holds: written by its keys it would be signed as `{}`.
-    const proto = Object.getPrototypeOf(value);
-    // (An Object.prototype of any realm: one whose own prototype is null.)
-    if (proto !== null && Object.getPrototypeOf(proto) !== null) {
-      const kind = (value as object).constructor?.name || 'object';
+    // An object is written by its own enumerable keys, which says what a plain object or a class
+    // instance with fields holds. A built-in such as a Date, Map, Set, typed array, boxed string or
+    // Error keeps its content elsewhere: written by its keys it would be signed as `{}` (or as a map
+    // of indexes). Those are refused; the tag is the same in every realm.
+    const tag = Object.prototype.toString.call(value).slice(8, -1);
+    if (tag !== 'Object') {
       throw new StrictJsonError('invalid_json',
-        `canonical JSON cannot encode a ${kind}: pass plain objects, arrays, strings, numbers and booleans`
-        + (value instanceof Date ? ' (a Date as an ISO 8601 string, such as date.toISOString())' : ''));
+        `canonical JSON cannot encode a value of type ${tag}: pass plain objects, arrays, strings, numbers and booleans`
+        + (tag === 'Date' ? ' (a Date as an ISO 8601 string, such as date.toISOString())' : ''));
     }
     const record = value as Record<string, unknown>;
     const keys = Object.keys(record).filter(k => record[k] !== undefined).sort(compareCodePoints);
     return '{' + keys.map(k => `${text(k)}:${member(record, k, record[k], ascii)}`).join(',') + '}';
   }
-  throw new Error(`canonical JSON cannot encode a ${typeof value}`);
+  throw new StrictJsonError('invalid_json', `canonical JSON cannot encode a ${typeof value}`);
 }
 
 /** Compact sorted JSON, byte-identical to the Python canonical form. */
@@ -229,6 +229,7 @@ export function checkSignable(record: unknown): void {
   try {
     text = canonicalJson(record);
   } catch (err) {
+    if (err instanceof StrictJsonError) throw err;
     throw new StrictJsonError('invalid_json', (err as Error).message);
   }
   checkStrictJson('['.repeat(RECORD_NESTING) + text + ']'.repeat(RECORD_NESTING));

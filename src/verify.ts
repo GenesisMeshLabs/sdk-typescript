@@ -31,6 +31,7 @@ import {
  */
 
 import { canonicalJson, compareCodePoints, copyPythonFloats, defineMember, parseJson, verifyCanonical } from './auth.js';
+import { StrictJsonError } from './strict-json.js';
 import {
   outOfBandCanonical,
   type BreakGlassRecord,
@@ -144,12 +145,25 @@ function decisionSigned(decision: BoundaryDecision, publicKeys: readonly string[
 }
 
 /**
+ * A record that has no canonical form (it holds a value that is not JSON data, such as a `Date` in a
+ * hand-built record) carries nobody's signature: the verifiers answer `false`, they do not throw.
+ */
+function whenCanonical(check: () => boolean): boolean {
+  try {
+    return check();
+  } catch (err) {
+    if (err instanceof StrictJsonError) return false;
+    throw err;
+  }
+}
+
+/**
  * True when the decision signature verifies under one of the operator (NA)
  * keys (v1.5.0: given the key history, the key valid at `decision_made_at`).
  */
 export function verifyDecisionSignature(decision: BoundaryDecision, publicKeys: NAKeys): boolean {
-  return decisionSigned(decision, naKeysAt(publicKeys, recordTime(decision.decision_made_at)))
-    && unknownFields('BoundaryDecision', decision).length === 0;
+  return whenCanonical(() => decisionSigned(decision, naKeysAt(publicKeys, recordTime(decision.decision_made_at)))
+      && unknownFields('BoundaryDecision', decision).length === 0);
 }
 
 /**
@@ -175,20 +189,20 @@ function keysFor(publicKeys: NAKeys, time: string, options: VouchingOptions): st
 export function verifyAttestationSignature(
   attestation: MembershipAttestation, publicKeys: NAKeys, options: VouchingOptions = {},
 ): boolean {
-  return unknownFields('MembershipAttestation', attestation).length === 0
-    && anySigned(attestationCanonical(attestation), attestation.signatures, keysFor(publicKeys, attestation.issued_at, options));
+  return whenCanonical(() => unknownFields('MembershipAttestation', attestation).length === 0
+      && anySigned(attestationCanonical(attestation), attestation.signatures, keysFor(publicKeys, attestation.issued_at, options)));
 }
 
 /** v1.5.0: given the NA's key history, signed by the key valid at the policy's `issued_at`. */
 export function verifyPolicySignature(policy: BoundaryPolicy, publicKeys: NAKeys): boolean {
-  return unknownFields('BoundaryPolicy', policy).length === 0
-    && signedBy(policyCanonical(policy), policy.signature, naKeysAt(publicKeys, recordTime(policy.issued_at)));
+  return whenCanonical(() => unknownFields('BoundaryPolicy', policy).length === 0
+      && signedBy(policyCanonical(policy), policy.signature, naKeysAt(publicKeys, recordTime(policy.issued_at))));
 }
 
 /** v1.5.0: given the NA's key history, signed by the key valid at `proof_issued_at`. */
 export function verifyJustificationSignature(proof: DecisionJustification, publicKeys: NAKeys): boolean {
-  return unknownFields('JustificationProof', proof).length === 0
-    && signedBy(justificationCanonical(proof), proof.signature, naKeysAt(publicKeys, recordTime(proof.proof_issued_at)));
+  return whenCanonical(() => unknownFields('JustificationProof', proof).length === 0
+      && signedBy(justificationCanonical(proof), proof.signature, naKeysAt(publicKeys, recordTime(proof.proof_issued_at))));
 }
 
 /**
@@ -198,8 +212,8 @@ export function verifyJustificationSignature(proof: DecisionJustification, publi
 export function verifyRevocationFeedSignature(
   feed: SovereignRevocationFeed, publicKeys: NAKeys, options: VouchingOptions = {},
 ): boolean {
-  return unknownFields('SovereignRevocationFeed', feed).length === 0
-    && anySigned(revocationFeedCanonical(feed), feed.signatures, keysFor(publicKeys, feed.issued_at, options));
+  return whenCanonical(() => unknownFields('SovereignRevocationFeed', feed).length === 0
+      && anySigned(revocationFeedCanonical(feed), feed.signatures, keysFor(publicKeys, feed.issued_at, options)));
 }
 
 /** The NA key that signed a revocation feed at its `issued_at` (1.8.0), or `undefined`. */
@@ -213,8 +227,8 @@ function checkpointSigned(checkpoint: RetentionCheckpoint, publicKeys: readonly 
 
 /** v1.5.0: given the NA's key history, signed by the key valid at the checkpoint's `created_at`. */
 export function verifyRetentionCheckpoint(checkpoint: RetentionCheckpoint, publicKeys: NAKeys): boolean {
-  return checkpointSigned(checkpoint, naKeysAt(publicKeys, recordTime(checkpoint.created_at)))
-    && unknownFields('RetentionCheckpoint', checkpoint).length === 0;
+  return whenCanonical(() => checkpointSigned(checkpoint, naKeysAt(publicKeys, recordTime(checkpoint.created_at)))
+      && unknownFields('RetentionCheckpoint', checkpoint).length === 0);
 }
 
 /** A recognition treaty (v1.5.0): the NA's trust in another sovereign's keys. */
@@ -252,13 +266,13 @@ export function treatyCanonical(treaty: RecognitionTreaty): string {
 export function verifyTreatySignature(
   treaty: RecognitionTreaty, publicKeys: NAKeys, options: VouchingOptions = {},
 ): boolean {
-  return anySigned(treatyCanonical(treaty), treaty.signatures, keysFor(publicKeys, treaty.issued_at, options));
+  return whenCanonical(() => anySigned(treatyCanonical(treaty), treaty.signatures, keysFor(publicKeys, treaty.issued_at, options)));
 }
 
 /** True when the record's signature verifies under the executor's public key. */
 export function verifyExecutionSignature(evidence: ExecutionEvidence, executorPublicKey: string): boolean {
-  return unknownFields('ExecutionEvidence', evidence).length === 0
-    && signedBy(executionCanonical(evidence), evidence.signature, [executorPublicKey]);
+  return whenCanonical(() => unknownFields('ExecutionEvidence', evidence).length === 0
+      && signedBy(executionCanonical(evidence), evidence.signature, [executorPublicKey]));
 }
 
 // ── Boundary decisions ────────────────────────────────────────────────────────
@@ -1680,9 +1694,9 @@ export function verifyAgreement(
 
 /** True when the licensor signed the DataLicensePolicy. */
 export function verifyDataLicensePolicySignature(policy: DataLicensePolicy, licensorPublicKeys: readonly string[]): boolean {
-  return signedBy(dataLicensePolicyCanonical(policy), policy.signature, licensorPublicKeys)
-    && unknownFields('DataLicensePolicy', policy).length === 0
-    && nonCanonicalFields('DataLicensePolicy', policy).length === 0;
+  return whenCanonical(() => signedBy(dataLicensePolicyCanonical(policy), policy.signature, licensorPublicKeys)
+      && unknownFields('DataLicensePolicy', policy).length === 0
+      && nonCanonicalFields('DataLicensePolicy', policy).length === 0);
 }
 
 export type DataUsageViolationType =

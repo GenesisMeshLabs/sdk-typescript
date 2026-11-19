@@ -296,6 +296,26 @@ describe('governedAction with the evidence outbox (1.2.0)', () => {
     const pending = bare.gm.evidenceStore.flushPending();
     await expect(pending).rejects.toMatchObject({ code: 'outbox_required' });
   });
+  it.each([
+    ['a Date', () => new Date(0)],
+    ['a Map', () => new Map([['a', 1]])],
+    ['NaN', () => Number.NaN],
+    ['a function', () => () => 1],
+  ])('keeps the record of an action that reports %s, without that field', async (_what, value) => {
+    // The action ran: a value with no JSON form in its report is dropped by name, never the whole record.
+    const x = await withOutbox();
+    const action = jest.fn(async () => ({
+      value: 'v', outcome_detail: 'rotated', execution_parameters: { at: value(), version: 'v2' } as Record<string, unknown>,
+    }));
+    const error = await governedAction(x.gm, x.recorder, x.params, action).catch(e => e);
+    expect(error).toBeInstanceOf(MetadataRefusedError);
+    expect(error).toMatchObject({
+      value: 'v', dropped: ['at'], submission: { status: 'recorded' },
+      evidence: { outcome: 'success', execution_parameters: { version: 'v2' } },
+    });
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(x.submit).toHaveBeenCalledWith(error.evidence);
+  });
   it('reports a guard refusal after the action with the value and the recorded outcome', async () => {
     const x = await withOutbox();
     const leaky = jest.fn(async () => ({
