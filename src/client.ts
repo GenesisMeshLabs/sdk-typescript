@@ -12,10 +12,17 @@ import { decodeUtf8, StrictJsonError } from './strict-json.js';
 /** JSON refused for its form (a duplicate key, ...): the reason is kept; a body that is not JSON stays a NetworkError. */
 const refusedForm = (err: unknown): boolean => err instanceof StrictJsonError && err.reason !== 'invalid_json';
 
+/** The longest wait before a retry: the backoff's cap, and the longest Retry-After a retry waits for. */
+const MAX_RETRY_DELAY_MS = 60_000;
+
 export interface RetryOptions {
   /** Extra attempts after the first. 0 disables retries. */
   attempts: number;
-  /** First backoff delay in milliseconds, doubled per attempt. Default 200. */
+  /**
+   * First backoff delay in milliseconds, doubled per attempt, at most 60 seconds. Default 200.
+   * When the NA answers with `Retry-After`, the retry waits at least that long; when it asks for
+   * more than 60 seconds the request is not retried and the error carries `retryAfterSeconds`.
+   */
   baseDelayMs?: number;
 }
 
@@ -267,8 +274,11 @@ export class HttpTransport {
         continue;
       }
       const retryable = error instanceof NetworkError || (status !== undefined && RETRYABLE_STATUS.has(status));
-      if (retryable && retriesUsed < retries) {
-        await this._backoff(retriesUsed);
+      // The NA's Retry-After is honoured: no retry before it has passed, and none at all when it
+      // asks for longer than the longest backoff (the refusal is returned with its wait instead).
+      const wait = this._retryDelay(retriesUsed, response?.retryAfter);
+      if (retryable && retriesUsed < retries && wait !== undefined) {
+        await new Promise(resolve => setTimeout(resolve, wait));
         retriesUsed += 1;
         failoversLeft = failovers;
         continue;
@@ -406,9 +416,13 @@ export class HttpTransport {
     return this.audience;
   }
 
-  private _backoff(attempt: number): Promise<void> {
-    const delay = Math.min(60_000, this.retry.baseDelayMs * 2 ** attempt);
-    return new Promise(resolve => setTimeout(resolve, delay));
+  /** The wait before retry `attempt`: the backoff, or the NA's Retry-After when longer; undefined when that is over the cap. */
+  private _retryDelay(attempt: number, retryAfter: string | null | undefined): number | undefined {
+    const backoff = Math.min(MAX_RETRY_DELAY_MS, this.retry.baseDelayMs * 2 ** attempt);
+    const asked = retryAfterSeconds(retryAfter);
+    if (asked === null) return backoff;
+    const askedMs = asked * 1000;
+    return askedMs > MAX_RETRY_DELAY_MS ? undefined : Math.max(backoff, askedMs);
   }
 
   private async _parse<T>(response: BufferedResponse): Promise<T> {

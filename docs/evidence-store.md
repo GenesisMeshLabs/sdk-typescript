@@ -68,6 +68,8 @@ propagate without fallback or key caching.
 
 Retries are disabled by default. Configure `retry: { attempts: 2, baseDelayMs: 200 }`
 for bounded exponential backoff on network failures and HTTP 429, 502, 503 or 504.
+A retry waits at least the NA's `Retry-After`; when that is over 60 seconds the
+request is not retried and the error carries `retryAfterSeconds`.
 Eligible are GETs, every verification route (and `disclosure.prove`), record
 submissions (evidence, observations, break-glass, remediations, grant uses),
 time tokens, and the admin POSTs the NA answers the same way when replayed:
