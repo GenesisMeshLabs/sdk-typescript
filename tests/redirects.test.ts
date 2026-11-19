@@ -27,7 +27,7 @@ afterEach(async () => {
 });
 
 describe('redirects are not followed', () => {
-  it.each([301, 302, 307, 308])('a signed admin request answered %s stays with the NA', async status => {
+  it.each([301, 302, 303, 307, 308])('a signed admin request answered %s stays with the NA', async status => {
     const other = await serve(() => ({ status: 200, body: '{"attestation_id":"from-the-other-origin","status":"ok"}' }));
     const na = await serve(req => ({ status, headers: { Location: other.url + req.url } }));
     const gm = new GenesisMeshClient({ audience: 'TEST', baseUrl: na.url, signingKeyBase64: TEST_KEY.seedBase64, keyId: 'ops' });
@@ -59,6 +59,32 @@ describe('redirects are not followed', () => {
     await expect(gm.health.liveness()).rejects.toMatchObject({ code: 'unexpected_redirect', status: 302 });
     expect(na.requests.map(r => r.url)).toEqual(['/sovereign.json', '/healthz']);
     expect(other.requests).toEqual([]);
+  });
+
+  it('an endpoint that redirects is reported as reachable and not ready', async () => {
+    const other = await serve(() => ({ status: 200, body: '{"status":"ready"}' }));
+    const na = await serve(() => ({ status: 302, headers: { Location: other.url + '/readyz' } }));
+    const gm = new GenesisMeshClient({ baseUrl: na.url });
+    expect(await gm.health.endpoints()).toMatchObject([{ base_url: na.url, reachable: true, ready: false }]);
+    expect(other.requests).toEqual([]);
+  });
+
+  it('a 300 or a 304 is not a redirect: it is the error of its status', async () => {
+    for (const status of [300, 304]) {
+      const na = await serve(() => ({ status, body: status === 304 ? '' : '{"error":{"code":"x","message":"y"}}' }));
+      const gm = new GenesisMeshClient({ baseUrl: na.url });
+      const error = await gm.health.liveness().catch(e => e);
+      expect(error).toMatchObject({ status });
+      expect(error.code).not.toBe('unexpected_redirect');
+    }
+  });
+
+  it('an answer that a fetch of the caller followed all the same is refused', async () => {
+    const other = await serve(() => ({ status: 200, body: '{"status":"ok"}' }));
+    const na = await serve(() => ({ status: 302, headers: { Location: other.url + '/healthz' } }));
+    const following: typeof globalThis.fetch = (input, init) => fetch(input, { ...init, redirect: 'follow' });
+    const gm = new GenesisMeshClient({ baseUrl: na.url, fetch: following });
+    await expect(gm.health.liveness()).rejects.toMatchObject({ code: 'unexpected_redirect' });
   });
 
   it('an ID starting with a slash is the NA\'s redirect, named as such, not a failed signature', async () => {
