@@ -6,4 +6,5 @@
   64 KB of `request_parameters` plus `attributes` (`invalid_context` beyond
   that, from core 1.11.2). `governedAction` and `urgentAction` evaluate
   through the same call. The secret-material check of a context is unchanged;
-  a break-glass record still limits the context it carries to 16 KB.
+  a break-glass record still limits the context it carries (about 14 KB with
+  its justification, inside the 16 KB of a record's metadata).

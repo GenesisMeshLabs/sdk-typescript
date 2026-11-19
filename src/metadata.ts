@@ -1,7 +1,7 @@
 /**
  * Metadata guards shared by every signed record that carries metadata (execution
- * evidence, out-of-band records, boundary context): the size limit and the
- * reference's secret-material check. A leaf module: execution.ts and
+ * evidence, out-of-band records): the size limit and the reference's
+ * secret-material check. A boundary context gets the secret-material check only. A leaf module: execution.ts and
  * out-of-band.ts both use it, and execution.ts re-exports it.
  */
 
