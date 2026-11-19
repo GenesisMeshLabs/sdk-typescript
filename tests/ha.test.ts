@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { GenesisMeshClient, seedSigner } from '../src/index.js';
 import { HttpTransport } from '../src/client.js';
 import { ConflictError, NetworkError, ServiceUnavailableError, isRetryableConflict } from '../src/errors.js';
+import type { Readiness } from '../src/types.js';
 import { TEST_KEY } from './helpers.js';
 
 const A = 'http://na-a:8443';
@@ -157,6 +158,18 @@ describe('health client (v0.60)', () => {
     expect(r.database.backend).toBe('postgres');
     expect(r.signing_key.provider).toBe('azure-keyvault');
     expect(calls[0]).toBe(`${A}/readyz`);
+  });
+
+  it('returns the readiness of an unsigned probe, which names no instance (core 1.11.2)', async () => {
+    const { instance: _named, ...probe } = READY_DETAILS(true);
+    const { fetch } = cluster({ [A]: 200 }, { status: 'ready', ...probe });
+    const r: Readiness = await new GenesisMeshClient({ audience: 'TEST', baseUrl: A, fetch }).health.readiness();
+    expect(r.ready).toBe(true);
+    expect(r.instance).toBeUndefined();
+    expect(r.db_path).toBeUndefined();
+    // The type admits the answer the NA sends: no instance, no db_path.
+    const sent: Readiness = { ready: true, status: 'ready', ...probe };
+    expect(sent.instance).toBeUndefined();
   });
 
   it('returns a not-ready NA as ready: false with the failing checks', async () => {
