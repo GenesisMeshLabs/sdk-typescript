@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { adminSigningPayload, buildAdminHeaders, canonicalJson, verifyBytes } from '../src/auth.js';
+import { adminSigningPayload, buildAdminHeaders, canonicalJson, canonicalJsonUnescaped, checkSignable, jsonUtf8Size, verifyBytes } from '../src/auth.js';
+import { StrictJsonError } from '../src/strict-json.js';
 import { TEST_KEY } from './helpers.js';
 import { conformanceReceipt } from './receipts.js';
 
@@ -52,6 +53,50 @@ describe('canonicalJson', () => {
 });
 
 const REQUEST = { method: 'POST', path: '/admin/invite', audience: 'TEST', body: {} };
+
+describe('canonicalJson refuses values that have no JSON form', () => {
+  it.each([
+    ['Date', new Date('2026-01-01T00:00:00Z')],
+    ['Map', new Map([['a', 1]])],
+    ['Set', new Set([1])],
+    ['Uint8Array', new Uint8Array([1, 2])],
+    ['ArrayBuffer', new ArrayBuffer(2)],
+    ['RegExp', /x/],
+    ['Error', new Error('x')],
+    ['String', new String('x')],
+    ['Number', new Number(1)],
+    ['Boolean', new Boolean(true)],
+    ['Promise', Promise.resolve(1)],
+    ['URL', new URL('http://a/')],
+  ])('a %s, at the top and nested, instead of writing {} or a map of indexes', (kind, value) => {
+    for (const holder of [value, { at: value }, [value], { a: [{ b: value }] }]) {
+      expect(() => canonicalJson(holder)).toThrow(StrictJsonError);
+      expect(() => canonicalJson(holder)).toThrow(`canonical JSON cannot encode a value of type ${kind}`);
+      expect(() => canonicalJsonUnescaped(holder)).toThrow(StrictJsonError);
+      expect(() => jsonUtf8Size(holder)).toThrow(StrictJsonError);
+    }
+  });
+  it('says how to pass a Date', () => {
+    expect(() => canonicalJson({ at: new Date(0) })).toThrow('toISOString');
+  });
+  it('still writes plain objects, class instances with fields, and objects of another realm', async () => {
+    class Plan { constructor(readonly tier = 'gold', readonly seats = 3) {} }
+    expect(canonicalJson({ b: 1, a: { c: [true, null] } })).toBe('{"a":{"c":[true,null]},"b":1}');
+    expect(canonicalJson(Object.assign(Object.create(null), { a: 1 }))).toBe('{"a":1}');
+    expect(canonicalJson({ plan: new Plan() })).toBe('{"plan":{"seats":3,"tier":"gold"}}');
+    expect(canonicalJson(Object.assign(Object.create({ inherited: 1 }), { own: 2 }))).toBe('{"own":2}');
+    const vm = await import('node:vm');
+    expect(canonicalJson(vm.runInNewContext('({ a: { b: [1] } })'))).toBe('{"a":{"b":[1]}}');
+    expect(() => canonicalJson(vm.runInNewContext('({ at: new Date(0) })'))).toThrow('canonical JSON cannot encode a value of type Date');
+    expect(() => canonicalJson(vm.runInNewContext('({ at: new Map() })'))).toThrow('value of type Map');
+  });
+  it('is what a signed admin request and a record about to be signed are checked by', () => {
+    expect(() => buildAdminHeaders({ method: 'POST', path: '/admin/attestations', audience: 'TEST', body: { claims: { onboarded_at: new Date(0) } } },
+      'operator-local', TEST_KEY.seedBase64)).toThrow('canonical JSON cannot encode a value of type Date');
+    // One reason, said once.
+    expect(() => checkSignable({ observed: { at: new Date(0) } })).toThrow(/^invalid_json: canonical JSON cannot encode a value of type Date/);
+  });
+});
 
 describe('buildAdminHeaders', () => {
   it('returns four required headers', () => {
