@@ -1,4 +1,4 @@
-import { checkMetadataOnly, SecretMaterialError } from './execution.js';
+import { SecretMaterialError, secretMaterial } from './execution.js';
 import type { HttpTransport } from './client.js';
 import type {
   AgreementRecord,
@@ -66,12 +66,16 @@ export class BoundaryClient {
    * Policy-aware evaluation under exactly one basis - an `attestation_id` or an
    * `agreement` (admin). Returns the signed decision and its justification proof.
    * A denial is a signed decision with `authorized: false`, not an error.
+   * A context with a field named like a secret, or a value that looks like key or token
+   * material, is refused before sending (`SecretMaterialError`).
    */
   async evaluate(params: EvaluateParams): Promise<BoundaryEvaluation> {
     if ((params.attestation_id !== undefined) === (params.agreement !== undefined)) {
       throw new Error('exactly one of agreement or attestation_id is required');
     }
-    const reason = checkMetadataOnly({ ...params.context });
+    // Only the secret-material check applies to a context. Its size is the NA's to judge (64 KB
+    // for request_parameters plus attributes, `invalid_context`), not the 16 KB limit of evidence metadata.
+    const reason = secretMaterial({ ...params.context });
     if (reason) throw new SecretMaterialError(reason);
     return this.http.adminPost<BoundaryEvaluation>('/admin/boundary/evaluate', params);
   }
