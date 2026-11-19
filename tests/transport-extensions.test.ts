@@ -192,6 +192,23 @@ describe('transport extensions', () => {
 });
 
 describe('preflight guards', () => {
+  it('leaves the size of an evaluation context to the NA, which allows 64 KB', async () => {
+    const fetch = mockFetch({ status: 200, body: { decision: {}, justification_proof: {} } });
+    const gm = new GenesisMeshClient({ audience: 'TEST', baseUrl: 'http://local', signingKeyBase64: TEST_KEY.seedBase64, keyId: 'key', fetch: fetch as unknown as typeof globalThis.fetch });
+    // 24 KB and 60 KB: over the 16 KB limit of evidence metadata, within the NA's limit for a context.
+    for (const words of [6_000, 15_000]) {
+      const context = { request_parameters: { notes: 'a b '.repeat(words) }, attributes: { owner: 'team-a' } };
+      await gm.boundary.evaluate({ attestation_id: 'a', requested_capability: 'rotate', context });
+      const sent = JSON.parse((fetch.mock.calls.at(-1)![1] as RequestInit).body as string);
+      expect(sent.context).toEqual(context);
+    }
+    expect(fetch).toHaveBeenCalledTimes(2);
+    // The NA's refusal of a larger one reaches the caller with its code and details.
+    const refusing = mockFetch({ status: 400, body: { error: { code: 'invalid_context', message: 'too large', details: { max_bytes: 65536 } } } });
+    const other = new GenesisMeshClient({ audience: 'TEST', baseUrl: 'http://local', signingKeyBase64: TEST_KEY.seedBase64, keyId: 'key', fetch: refusing as unknown as typeof globalThis.fetch });
+    await expect(other.boundary.evaluate({ attestation_id: 'a', requested_capability: 'rotate', context: { attributes: { notes: 'a b '.repeat(20_000) } } }))
+      .rejects.toMatchObject({ code: 'invalid_context', status: 400, details: { max_bytes: 65536 } });
+  });
   it('blocks context secrets before signing or sending evaluation', async () => {
     const fetch = mockFetch({ status: 200, body: {} });
     const sign = jest.fn(async () => Buffer.alloc(64));
