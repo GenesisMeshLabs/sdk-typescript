@@ -1094,7 +1094,8 @@ export interface ReadinessSigningKey {
 export interface Readiness {
   ready: boolean;
   status: 'ready' | 'not_ready';
-  instance: string;
+  /** The instance that answered. From core 1.11.2 only a request signed by a read-tier operator key gets it. */
+  instance?: string;
   ha_mode: 'on' | 'off' | string;
   database: ReadinessDatabase;
   signing_key: ReadinessSigningKey;
