@@ -143,10 +143,22 @@ describe('ConsensusClient', () => {
         body: { valid: true, reason: 'ok', consensus_id: 'con-001' },
       });
       const client = new ConsensusClient(buildTransport(fetch));
-      const result = await client.verify({ proof: CONSENSUS });
+      const result = await client.verify({ proof: CONSENSUS, validator_public_keys: { 'validator-a': 'KEY' } });
       expect(result.valid).toBe(true);
       const [, init] = fetch.mock.calls[0] as [string, RequestInit];
       expect((init.headers as Record<string, string>)['X-Admin-Key-Id']).toBeUndefined();
+    });
+
+    it('sends the validator keys, which the NA requires', async () => {
+      const fetch = mockFetch({ status: 200, body: { valid: true, reason: 'ok', consensus_id: 'con-001' } });
+      const client = new ConsensusClient(buildTransport(fetch));
+      await client.verify({ proof: CONSENSUS, validator_public_keys: { 'validator-a': 'KEY' }, assembler_public_keys: ['ASM'] });
+      const sent = JSON.parse((fetch.mock.calls[0] as [string, RequestInit])[1].body as string);
+      expect(sent).toEqual({ proof: CONSENSUS, validator_public_keys: { 'validator-a': 'KEY' }, assembler_public_keys: ['ASM'] });
+      // Without them the type does not compile: the NA would answer 400 missing_validator_public_keys.
+      // @ts-expect-error validator_public_keys is required
+      const incomplete: Parameters<ConsensusClient['verify']>[0] = { proof: CONSENSUS };
+      expect(incomplete.proof).toBe(CONSENSUS);
     });
 
     it('returns valid=false for bad signatures', async () => {
@@ -155,7 +167,7 @@ describe('ConsensusClient', () => {
         body: { valid: false, reason: 'bad_signature', consensus_id: null },
       });
       const client = new ConsensusClient(buildTransport(fetch));
-      const result = await client.verify({ proof: CONSENSUS });
+      const result = await client.verify({ proof: CONSENSUS, validator_public_keys: { 'validator-a': 'KEY' } });
       expect(result.valid).toBe(false);
     });
   });

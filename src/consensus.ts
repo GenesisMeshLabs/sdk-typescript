@@ -21,7 +21,8 @@ export interface AssembleProofParams {
 
 export interface VerifyConsensusParams {
   proof: ConsensusProof;
-  validator_public_keys?: Record<string, string>;
+  /** Each validator's public key, by sovereign ID. Required: without it the NA answers `400 missing_validator_public_keys`. */
+  validator_public_keys: Record<string, string>;
   assembler_public_keys?: string[];
 }
 
