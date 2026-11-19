@@ -172,6 +172,16 @@ function encodeJson(value: unknown, ascii: boolean): string {
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (Array.isArray(value)) return '[' + value.map((v, i) => member(value, String(i), v, ascii)).join(',') + ']';
   if (typeof value === 'object') {
+    // Only plain objects are data. A Date, Map, Set, typed array or class instance has no own
+    // enumerable keys that say what it holds: written by its keys it would be signed as `{}`.
+    const proto = Object.getPrototypeOf(value);
+    // (An Object.prototype of any realm: one whose own prototype is null.)
+    if (proto !== null && Object.getPrototypeOf(proto) !== null) {
+      const kind = (value as object).constructor?.name || 'object';
+      throw new StrictJsonError('invalid_json',
+        `canonical JSON cannot encode a ${kind}: pass plain objects, arrays, strings, numbers and booleans`
+        + (value instanceof Date ? ' (a Date as an ISO 8601 string, such as date.toISOString())' : ''));
+    }
     const record = value as Record<string, unknown>;
     const keys = Object.keys(record).filter(k => record[k] !== undefined).sort(compareCodePoints);
     return '{' + keys.map(k => `${text(k)}:${member(record, k, record[k], ascii)}`).join(',') + '}';

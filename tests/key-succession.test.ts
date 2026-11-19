@@ -236,8 +236,11 @@ describe('records outside the store, each at its own time', () => {
   });
 
   it('a record without its own time is signed by no key of a history, and by a listed key', () => {
-    // Not a time the reference reads: null, absent, a number, a date that does not exist, the year 0000, a Date.
-    for (const missing of [null, undefined, 42, '2026-02-29T00:00:00Z', '0000-01-01T00:00:00Z', new Date(SUCCESSION_AT)]) {
+    // A Date is not data a record can hold: it has no canonical form (it used to be signed as `{}`).
+    expect(() => policyCanonical({ ...v.policy, issued_at: new Date(SUCCESSION_AT) } as unknown as BoundaryPolicy))
+      .toThrow('canonical JSON cannot encode a Date');
+    // Not a time the reference reads: null, absent, a number, a date that does not exist, the year 0000.
+    for (const missing of [null, undefined, 42, '2026-02-29T00:00:00Z', '0000-01-01T00:00:00Z']) {
       for (const [seed, key] of [[na1.seedBase64, na1.pubBase64], [na2.seedBase64, na2.pubBase64]] as const) {
         const p = { ...v.policy, issued_at: missing } as unknown as BoundaryPolicy;
         const policy = { ...p, signature: { key_id: 'na', sig: sign(policyCanonical(p), seed) } };
