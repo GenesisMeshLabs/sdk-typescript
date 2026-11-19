@@ -2,7 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { GenesisMeshClient, seedSigner } from '../src/index.js';
 import { HttpTransport } from '../src/client.js';
 import { ConflictError, NetworkError, ServiceUnavailableError, isRetryableConflict } from '../src/errors.js';
-import type { Readiness } from '../src/types.js';
+import type { ExecutorKeyState, Readiness } from '../src/types.js';
 import { TEST_KEY } from './helpers.js';
 
 const A = 'http://na-a:8443';
@@ -170,6 +170,23 @@ describe('health client (v0.60)', () => {
     // The type admits the answer the NA sends: no instance, no db_path.
     const sent: Readiness = { ready: true, status: 'ready', ...probe };
     expect(sent.instance).toBeUndefined();
+  });
+
+  it('types what a 1.11 NA sends: the reissue summary, the contract bundle and the role of a key', async () => {
+    const reissue = { reissue_pending: false, due: { attestations: 0, treaties: 0, policy_manifest: false } };
+    const ready = cluster({ [A]: 200 }, { status: 'ready', ...READY_DETAILS(true), reissue });
+    const r = await new GenesisMeshClient({ audience: 'TEST', baseUrl: A, fetch: ready.fetch }).health.readiness();
+    expect(r.reissue?.due.attestations).toBe(0);
+    expect(r.reissue?.reissue_pending).toBe(false);
+    const bundle = { bundle_version: '1.11.2', contract_digest: 'sha256:' + 'ab'.repeat(32) };
+    const health = cluster({ [A]: 200 }, {
+      status: 'healthy', network: 'n', version: 'v', boundary_policies: 'healthy', boundary_policy_enforcement: 'required',
+      evidence_store: 'on', contract_bundle: bundle,
+    });
+    const h = await new GenesisMeshClient({ audience: 'TEST', baseUrl: A, fetch: health.fetch }).health.health();
+    expect(h.contract_bundle?.bundle_version).toBe('1.11.2');
+    const key: ExecutorKeyState = { key_id: 'k', active: true, role: 'observer' };
+    expect(key.role).toBe('observer');
   });
 
   it('returns a not-ready NA as ready: false with the failing checks', async () => {

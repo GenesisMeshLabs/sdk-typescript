@@ -1021,6 +1021,8 @@ export interface ExecutorKeyState {
   key_id: string;
   executor_sovereign_id?: string;
   active: boolean;
+  /** v1.3.0: what the key signs, as registered; absent from an older NA. */
+  role?: 'executor' | 'observer';
 }
 
 export interface RetentionResult {
@@ -1107,6 +1109,14 @@ export interface Readiness {
   na_key?: { state: 'signing' | 'pending' | 'stopped' | string; key_sequence?: number; signs_from?: string };
   /** The SQLite path, or the PostgreSQL URL without its password (ready responses only). */
   db_path?: string;
+  /**
+   * v1.8.0: records due to be signed again by the current NA key (those that outlive the key that
+   * signed them), and whether a run is pending; absent from an older NA.
+   */
+  reissue?: {
+    reissue_pending: boolean;
+    due: { attestations: number; treaties: number; policy_manifest: boolean };
+  };
 }
 
 /**
@@ -1143,6 +1153,12 @@ export interface HealthStatus {
   /** 1.10.0: `required` when the NA denies a request no policy covers (`BOUNDARY_POLICY_COVERAGE`); absent from an older NA. */
   boundary_policy_coverage?: 'optional' | 'required' | string;
   evidence_store: string;
+  /**
+   * 1.11.0: the contract bundle the NA was built with: its version (the core release that published
+   * it) and the digest of the contract (two bundles with the same digest carry the same contract).
+   * Absent from an older NA.
+   */
+  contract_bundle?: { bundle_version: string; contract_digest: string };
 }
 
 /** 409 codes for a race another NA instance won (v0.60). Retrying is safe. */

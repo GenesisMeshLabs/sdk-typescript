@@ -1922,6 +1922,7 @@ export interface ExecutorKeyState {
     executor_sovereign_id?: string;
     // (undocumented)
     key_id: string;
+    role?: 'executor' | 'observer';
 }
 
 // @public (undocumented)
@@ -2691,6 +2692,10 @@ export interface HealthStatus {
     boundary_policy_coverage?: 'optional' | 'required' | string;
     // (undocumented)
     boundary_policy_enforcement: string;
+    contract_bundle?: {
+        bundle_version: string;
+        contract_digest: string;
+    };
     // (undocumented)
     evidence_store: string;
     // (undocumented)
@@ -3766,6 +3771,14 @@ export interface Readiness {
     rate_limiter: 'memory' | 'database' | string;
     // (undocumented)
     ready: boolean;
+    reissue?: {
+        reissue_pending: boolean;
+        due: {
+            attestations: number;
+            treaties: number;
+            policy_manifest: boolean;
+        };
+    };
     // (undocumented)
     signing_key: ReadinessSigningKey;
     // (undocumented)
@@ -5252,8 +5265,7 @@ export interface VerifyConsensusParams {
     assembler_public_keys?: string[];
     // (undocumented)
     proof: ConsensusProof;
-    // (undocumented)
-    validator_public_keys?: Record<string, string>;
+    validator_public_keys: Record<string, string>;
 }
 
 // @public
