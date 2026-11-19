@@ -15,6 +15,28 @@ const refusedForm = (err: unknown): boolean => err instanceof StrictJsonError &&
 /** The longest wait before a retry: the backoff's cap, and the longest Retry-After a retry waits for. */
 const MAX_RETRY_DELAY_MS = 60_000;
 
+/** The statuses `fetch` follows to the `Location` they name. */
+const REDIRECTS: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * Throws `unexpected_redirect` for a redirect (in a browser, an opaque redirect, with status 0 and no location).
+ * A redirect followed would send the request, with its admin signature and on a 307 or 308 its body, on to
+ * whatever origin the answer names. A response a caller's own `fetch` followed all the same is refused too.
+ */
+function refuseRedirect(response: Response, what: string): void {
+  const opaque = (response as { type?: string }).type === 'opaqueredirect';
+  if ((response as { redirected?: boolean }).redirected === true) {
+    throw new GenesisMeshError(`${what} was redirected, and the answer is not the NA's; redirects are not followed`,
+      'unexpected_redirect', response.status);
+  }
+  if (!opaque && !REDIRECTS.has(response.status)) return;
+  const location = response.headers?.get?.('location');
+  throw new GenesisMeshError(
+    `${what} was answered with a redirect${location ? ` to ${location}` : ''}; redirects are not followed`,
+    'unexpected_redirect', opaque ? 0 : response.status,
+  );
+}
+
 export interface RetryOptions {
   /** Extra attempts after the first. 0 disables retries. */
   attempts: number;
@@ -55,7 +77,10 @@ export interface ClientOptions {
   retry?: RetryOptions;
   /** Extra headers on every request (e.g. for an API gateway in front of the NA). */
   headers?: Record<string, string>;
-  /** Override fetch implementation for testing. */
+  /**
+   * The `fetch` requests are sent with, for a test or another runtime. It is called with `redirect: 'manual'` and
+   * must honour it: one that follows a redirect sends a signed request on to the origin the answer names.
+   */
   fetch?: typeof globalThis.fetch;
   /**
    * Durable storage for signed execution records not yet admitted (v1.2.0),
@@ -296,6 +321,7 @@ export class HttpTransport {
   /** One request to the active endpoint, with the body fully read (a dropped body is a NetworkError). */
   private async _attempt(spec: RequestSpec, sent: Sent): Promise<BufferedResponse> {
     const res = await this._once(spec, sent);
+    refuseRedirect(res, `${spec.method} ${spec.path}`);
     let body: string | ArrayBuffer;
     try {
       // The bytes, so a body that is not UTF-8 is refused rather than repaired.
@@ -316,10 +342,11 @@ export class HttpTransport {
     const url = baseUrl.replace(/\/$/, '') + path;
     let response: Response;
     try {
-      response = await this._fetch(url, { method: 'GET', headers: { ...this.headers }, signal: AbortSignal.timeout(this.timeout) });
+      response = await this._fetch(url, { method: 'GET', headers: { ...this.headers }, redirect: 'manual', signal: AbortSignal.timeout(this.timeout) });
     } catch (err) {
       throw new NetworkError(`GET ${url} failed: ${(err as Error).message}`);
     }
+    refuseRedirect(response, `GET ${url}`);
     try {
       const text = typeof response.arrayBuffer === 'function' ? decodeUtf8(await response.arrayBuffer()) : await response.text();
       return { status: response.status, body: parseJson(text) as T };
@@ -361,7 +388,8 @@ export class HttpTransport {
         body: spec.method === 'GET' ? {} : spec.body,
       }, this.signer));
     }
-    const init: RequestInit = { method: spec.method, headers, signal: AbortSignal.timeout(this.timeout) };
+    // A request is for the NA it was signed for: a redirect is not followed.
+    const init: RequestInit = { method: spec.method, headers, redirect: 'manual', signal: AbortSignal.timeout(this.timeout) };
     if (spec.method === 'POST') {
       headers['Content-Type'] = 'application/json';
       init.body = canonicalJson(spec.body);
@@ -390,12 +418,13 @@ export class HttpTransport {
       const pending = (async () => {
         let response: Response;
         try {
-          response = await this._fetch(url, { method: 'GET', headers: { ...this.headers }, signal: AbortSignal.timeout(this.timeout) });
+          response = await this._fetch(url, { method: 'GET', headers: { ...this.headers }, redirect: 'manual', signal: AbortSignal.timeout(this.timeout) });
         } catch (err) {
           const error = new NetworkError(`GET ${url} failed: ${(err as Error).message}`);
           error.cause = err;
           throw error;
         }
+        refuseRedirect(response, `GET ${url}`);
         let key: unknown;
         try {
           const text = typeof response.arrayBuffer === 'function' ? decodeUtf8(await response.arrayBuffer()) : await response.text();
