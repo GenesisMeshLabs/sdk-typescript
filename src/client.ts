@@ -252,6 +252,8 @@ export class HttpTransport {
     const retries = spec.idempotent ? this.retry.attempts : 0;
     let failoversLeft = failovers;
     let retriesUsed = 0;
+    // The wait each endpoint asked for in this round (Retry-After), by endpoint.
+    const asked = new Map<number, number | null>();
     for (;;) {
       let response: BufferedResponse | undefined;
       let error: GenesisMeshError | undefined;
@@ -264,6 +266,7 @@ export class HttpTransport {
       }
       // The instance's status: the response's, or the key lookup's that kept the request unsent (1.3.1).
       const status = response?.status ?? (error instanceof NetworkError ? undefined : error?.status);
+      asked.set(sent.at, response ? retryAfterSeconds(response.retryAfter) : error?.retryAfterSeconds ?? null);
       const failoverWorthy = error instanceof NetworkError || (status !== undefined && FAILOVER_STATUS.has(status));
       if (failoverWorthy) this.failover(sent.at);
       // A request that may have reached an instance is replayed elsewhere only
@@ -276,9 +279,11 @@ export class HttpTransport {
       const retryable = error instanceof NetworkError || (status !== undefined && RETRYABLE_STATUS.has(status));
       // The NA's Retry-After is honoured: no retry before it has passed, and none at all when it
       // asks for longer than the longest backoff (the refusal is returned with its wait instead).
-      const wait = this._retryDelay(retriesUsed, response?.retryAfter);
+      // The wait is the one asked by the endpoint the retry goes to.
+      const wait = this._retryDelay(retriesUsed, asked.get(this.active) ?? null);
       if (retryable && retriesUsed < retries && wait !== undefined) {
         await new Promise(resolve => setTimeout(resolve, wait));
+        asked.clear();
         retriesUsed += 1;
         failoversLeft = failovers;
         continue;
@@ -399,10 +404,13 @@ export class HttpTransport {
           key = undefined;
         }
         if (response.status !== 200 || typeof key !== 'string' || !key) {
-          throw new GenesisMeshError(
+          const unavailable = new GenesisMeshError(
             `Could not read the NA public key from /sovereign.json (HTTP ${response.status})`, 'na_public_key_unavailable',
             response.status,
           );
+          // The lookup's own Retry-After: the request behind it waits for it like any other refusal.
+          unavailable.retryAfterSeconds = retryAfterSeconds(response.headers?.get?.('retry-after') ?? null);
+          throw unavailable;
         }
         return key;
       })();
@@ -417,9 +425,8 @@ export class HttpTransport {
   }
 
   /** The wait before retry `attempt`: the backoff, or the NA's Retry-After when longer; undefined when that is over the cap. */
-  private _retryDelay(attempt: number, retryAfter: string | null | undefined): number | undefined {
+  private _retryDelay(attempt: number, asked: number | null): number | undefined {
     const backoff = Math.min(MAX_RETRY_DELAY_MS, this.retry.baseDelayMs * 2 ** attempt);
-    const asked = retryAfterSeconds(retryAfter);
     if (asked === null) return backoff;
     const askedMs = asked * 1000;
     return askedMs > MAX_RETRY_DELAY_MS ? undefined : Math.max(backoff, askedMs);
