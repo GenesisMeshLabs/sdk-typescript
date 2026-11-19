@@ -3756,8 +3756,7 @@ export interface Readiness {
     db_path?: string;
     // (undocumented)
     ha_mode: 'on' | 'off' | string;
-    // (undocumented)
-    instance: string;
+    instance?: string;
     na_key?: {
         state: 'signing' | 'pending' | 'stopped' | string;
         key_sequence?: number;
