@@ -21,6 +21,8 @@ jobs:
       # (checked online) within its minor, CHANGELOG.md has the version's
       # section and something changed since the previous tag.
       - name: Verify the release against the pinned contract bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 scripts/gm_contract.py release-check --version "$(tr -d '[:space:]' < VERSION)" --release --tag "$GITHUB_REF_NAME"
 
       - name: Set up Node.js
