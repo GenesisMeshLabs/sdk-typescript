@@ -107,7 +107,10 @@ outbox entry:
 added. Run it at startup and on a timer. A record waits while one it chains
 from is pending. A failed record is retried after 5 s, doubling up to 15
 minutes, or later when the NA's `Retry-After` asks (1.3.1);
-`{ ignoreBackoff: true }` retries at once. A transient error ends the run. The
+`{ ignoreBackoff: true }` retries at once. The run ends when the NA cannot take
+records now (no answer, an answer that cannot be read, a status that is not a
+4xx, or a `401`, `403`, `404`, `408` or `429`); a record the NA answered but did
+not admit yet waits alone, with the records that chain from it. The
 result lists the records admitted, still pending and newly dead-lettered. A
 call joins a flush in progress only when that flush tries everything the call
 asks for (1.3.1); otherwise it starts its own once that one ends.

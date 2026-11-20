@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import {
+  GenesisMeshError,
   GenesisMeshClient, ExecutionRecorder, seedSigner, signCanonical, decisionCanonical, executionDigest, pythonTimestamp,
   governedAction, DecisionVerificationError, GovernedActionError, MetadataRefusedError, EvidenceNotKeptError,
   summarizeDecision, reconcileResources, parseExportLines, withoutRefusedMetadata, policySetDigest,
@@ -284,6 +285,63 @@ describe('governedAction with the evidence outbox (1.2.0)', () => {
     x.submit.mockClear();
     expect((await x.gm.evidenceStore.flushPending()).pending).toHaveLength(2);
     expect(x.submit).not.toHaveBeenCalled();
+  });
+  it.each([
+    [422, 'resource_chain_gap'], [422, 'evidence_chain_gap'], [422, 'evidence_unknown_executor'], [413, 'request_entity_too_large'],
+  ])('a flush goes on past a record the NA answered %s %s, and delivers the other resources', async (status, code) => {
+    const x = await withOutbox();
+    x.submit.mockRejectedValue(new NetworkError('offline'));
+    const stuck = await governedAction(x.gm, x.recorder, x.params, x.action);
+    const others: string[] = [];
+    for (const resource_id of ['kv:v/b', 'kv:v/c', 'kv:v/d']) {
+      others.push((await governedAction(x.gm, x.recorder, { ...x.params, resource_id }, x.action)).evidence!.evidence_id);
+    }
+    x.submit.mockReset();
+    x.submit.mockRejectedValueOnce(new GenesisMeshError('refused', code, status));
+    x.submit.mockResolvedValue({ status: 'recorded', ...storedEntry() });
+    const flushed = await x.gm.evidenceStore.flushPending({ ignoreBackoff: true });
+    expect(flushed.admitted.map(e => e.id)).toEqual(others);
+    expect(flushed.pending.map(e => [e.id, e.last_error?.code])).toEqual([[stuck.evidence!.evidence_id, code]]);
+    expect(x.submit).toHaveBeenCalledTimes(4);
+    expect((await x.outbox.list()).map(e => e.id)).toEqual([stuck.evidence!.evidence_id]);
+  });
+  it('a successor of a waiting record waits with it, while other resources go on', async () => {
+    const x = await withOutbox();
+    x.submit.mockRejectedValue(new NetworkError('offline'));
+    const first = await governedAction(x.gm, x.recorder, x.params, x.action);
+    const second = await governedAction(x.gm, x.recorder, x.params, x.action);
+    const other = await governedAction(x.gm, x.recorder, { ...x.params, resource_id: 'kv:v/other' }, x.action);
+    x.submit.mockReset();
+    x.submit.mockRejectedValueOnce(new GenesisMeshError('refused', 'evidence_unknown_executor', 422));
+    x.submit.mockResolvedValue({ status: 'recorded', ...storedEntry() });
+    const flushed = await x.gm.evidenceStore.flushPending({ ignoreBackoff: true });
+    expect(flushed.admitted.map(e => e.id)).toEqual([other.evidence!.evidence_id]);
+    expect(flushed.pending.map(e => e.id)).toEqual([first.evidence!.evidence_id, second.evidence!.evidence_id]);
+    // The successor was not sent: the NA would refuse it for the gap.
+    expect(x.submit).toHaveBeenCalledTimes(2);
+  });
+  it.each([
+    ['no answer', () => new NetworkError('offline')],
+    ['an answer that cannot be read', () => new NetworkError('unreadable', 'response_body_unreadable')],
+    ['429', () => new GenesisMeshError('throttled', 'rate_limit_exceeded', 429)],
+    ['503', () => new GenesisMeshError('down', 'service_unavailable', 503)],
+    ['a redirect', () => new GenesisMeshError('moved', 'unexpected_redirect', 307)],
+    // About the caller or the store, not the record: every record would get the same answer.
+    ['a store that is off', () => new GenesisMeshError('off', 'evidence_store_disabled', 404)],
+    ['401', () => new GenesisMeshError('sign in', 'unauthorized', 401)],
+    ['403', () => new GenesisMeshError('forbidden', 'forbidden', 403)],
+    ['408', () => new GenesisMeshError('timeout', 'request_timeout', 408)],
+  ])('a flush ends when the NA cannot take records: %s', async (_name, failure) => {
+    const x = await withOutbox();
+    x.submit.mockRejectedValue(new NetworkError('offline'));
+    await governedAction(x.gm, x.recorder, x.params, x.action);
+    await governedAction(x.gm, x.recorder, { ...x.params, resource_id: 'kv:v/other' }, x.action);
+    x.submit.mockReset();
+    x.submit.mockRejectedValue(failure());
+    const flushed = await x.gm.evidenceStore.flushPending({ ignoreBackoff: true });
+    expect([flushed.admitted.length, flushed.pending.length]).toEqual([0, 2]);
+    // One request: the second record would meet the same.
+    expect(x.submit).toHaveBeenCalledTimes(1);
   });
   it('shares one run between concurrent flushes, and rejects rather than throws without an outbox', async () => {
     const x = await withOutbox();

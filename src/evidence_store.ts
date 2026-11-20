@@ -134,6 +134,19 @@ function admits(answer: unknown, statuses: readonly string[]): void {
 }
 
 /**
+ * True when a failed submission says the NA cannot take records now, so the next record would
+ * meet the same: no answer, an answer that could not be read or a failure in this process
+ * (status 0), anything that is not a 4xx (a redirect, a 5xx), or a 4xx about the caller or the
+ * store rather than the record (401, 403, 404, 408, 429: a proxy's sign-in page, a store that
+ * is off, a throttle).
+ */
+function cannotTakeRecords(failure: SubmissionFailure | null | undefined): boolean {
+  if (!failure) return true;
+  const { status } = failure;
+  return [401, 403, 404, 408, 429].includes(status) || status < 400 || status >= 500;
+}
+
+/**
  * A batch's results by observation, read as the NA sends them: each result names one observation of the batch by
  * its index, none twice, each observation has one, and each status is one the NA sends. Any other answer could take
  * one record for another's: it leaves the whole batch pending (`response_body_unreadable`), with a backoff.
@@ -576,8 +589,14 @@ export class EvidenceStoreClient {
    * (v1.2.0). A record waits while one it chains from is pending. A record
    * whose predecessor was refused is sent too (1.3.1), and is dead-lettered
    * (`evidence_predecessor_dead_lettered`) when the NA refuses it for that
-   * gap. Records in backoff are skipped unless `ignoreBackoff`; a transient
-   * error ends the run, leaving the rest for the next one. Run it at startup
+   * gap. Records in backoff are skipped unless `ignoreBackoff`. The run ends,
+   * leaving the rest for the next one, when the NA cannot take records now:
+   * no answer, an answer that cannot be read, a failure in this process, a
+   * status that is not a 4xx, or a 4xx about the caller or the store rather
+   * than the record (401, 403, 404, 408, 429). A record the NA answered but
+   * did not admit yet (a gap behind a record it does not hold, an executor
+   * key not registered yet) waits with its own backoff and holds back only
+   * the records that chain from it. Run it at startup
    * and on a timer. A call joins the run in progress when that run tries
    * everything it asks for, and otherwise starts one once it ends.
    */
@@ -740,7 +759,10 @@ export class EvidenceStoreClient {
       } else {
         waiting.add(digest);
         result.pending.push(delivery.queued!);
-        stopped = true;
+        // The run ends when the NA cannot take records now: the next one would meet the same. A
+        // record the NA answered but did not admit yet (a gap behind a record it does not hold,
+        // an executor key not registered yet) waits alone, with the records that chain from it.
+        stopped = cannotTakeRecords(delivery.queued!.last_error);
       }
     }
     return { result, outcomes };
