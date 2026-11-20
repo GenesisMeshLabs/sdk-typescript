@@ -4,6 +4,7 @@
  */
 
 import { signBreakGlass, type BreakGlassInput, type BreakGlassRecord } from './out-of-band.js';
+import { InvalidArgumentError } from './errors.js';
 import { signRemediation, type RemediationInput, type RemediationRecord } from './remediation.js';
 import { randomUUID } from 'node:crypto';
 import { checkSignable, pythonTimestamp, signCanonical, type Signer } from './auth.js';
@@ -105,7 +106,7 @@ export class ExecutionRecorder {
 
   async record(params: RecordExecutionParams): Promise<ExecutionEvidence> {
     if ((params.resource_id === undefined) !== (params.resource_action === undefined)) {
-      throw new Error('resource_id and resource_action go together');
+      throw new InvalidArgumentError('resource_id and resource_action go together');
     }
     const execution_parameters = params.execution_parameters ?? {};
     const outcome_detail = params.outcome_detail ?? null;

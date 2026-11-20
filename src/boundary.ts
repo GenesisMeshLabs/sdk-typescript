@@ -1,4 +1,5 @@
 import { SecretMaterialError, secretMaterial } from './execution.js';
+import { InvalidArgumentError } from './errors.js';
 import { unreadAnswer, type HttpTransport } from './client.js';
 import type {
   AgreementRecord,
@@ -71,7 +72,7 @@ export class BoundaryClient {
    */
   async evaluate(params: EvaluateParams): Promise<BoundaryEvaluation> {
     if ((params.attestation_id !== undefined) === (params.agreement !== undefined)) {
-      throw new Error('exactly one of agreement or attestation_id is required');
+      throw new InvalidArgumentError('exactly one of agreement or attestation_id is required');
     }
     // Only the secret-material check applies to a context. Its size is the NA's to judge (64 KB
     // for request_parameters plus attributes, `invalid_context`), not the 16 KB limit of evidence metadata.

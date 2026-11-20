@@ -1,4 +1,5 @@
 import type { HttpTransport } from './client.js';
+import { pathSegment } from './errors.js';
 import type {
   AttestationList,
   AttestationRecord,
@@ -56,7 +57,7 @@ export class AttestationClient {
     params: RevokeAttestationParams = {},
   ): Promise<AttestationRevocation> {
     return this.http.adminPost<AttestationRevocation>(
-      `/admin/attestations/${encodeURIComponent(attestationId)}/revoke`,
+      `/admin/attestations/${pathSegment(attestationId)}/revoke`,
       params,
     );
   }
@@ -74,7 +75,7 @@ export class AttestationClient {
    * read only: without a signing key, use `getStatus`.
    */
   get(attestationId: string): Promise<AttestationRecord> {
-    const path = `/attestations/${encodeURIComponent(attestationId)}`;
+    const path = `/attestations/${pathSegment(attestationId)}`;
     return this.http.canSign
       ? this.http.adminGet<AttestationRecord>(path)
       : this.http.publicGet<AttestationRecord>(path);
@@ -86,7 +87,7 @@ export class AttestationClient {
    * `superseded_by`. An NA before 1.10.0 also returns the attestation.
    */
   getStatus(attestationId: string): Promise<AttestationStatusRecord> {
-    return this.http.publicGet<AttestationStatusRecord>(`/attestations/${encodeURIComponent(attestationId)}`);
+    return this.http.publicGet<AttestationStatusRecord>(`/attestations/${pathSegment(attestationId)}`);
   }
 
   /**

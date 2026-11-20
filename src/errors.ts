@@ -83,6 +83,38 @@ export class NetworkError extends GenesisMeshError {
   }
 }
 
+/**
+ * An argument or option refused in this process, before anything is signed or
+ * sent (1.11.0): a page size out of range, an identifier no URL can carry, a
+ * signing key that is not 32 bytes, a timeout that is not a time. Code
+ * `invalid_argument`, status 0.
+ */
+export class InvalidArgumentError extends GenesisMeshError {
+  constructor(message: string, code = 'invalid_argument') {
+    super(message, code, 0);
+    this.name = 'InvalidArgumentError';
+  }
+}
+
+/**
+ * One path segment for an identifier, percent-encoded once. Text that is not
+ * well-formed Unicode (a lone surrogate), which no URL can carry, is refused.
+ */
+export function pathSegment(id: string): string {
+  try {
+    return encodeURIComponent(id);
+  } catch {
+    throw new InvalidArgumentError('an identifier in the request path is not well-formed Unicode');
+  }
+}
+
+/** A `Date` as the ISO 8601 text the NA reads; text is passed on as it is. A `Date` that holds no time is refused. */
+export function isoTime(value: string | Date): string {
+  if (!(value instanceof Date)) return value;
+  if (Number.isNaN(value.getTime())) throw new InvalidArgumentError('a time given as a Date holds no valid time');
+  return value.toISOString();
+}
+
 export class BadRequestError extends GenesisMeshError {
   constructor(message: string, code = 'bad_request') {
     super(message, code, 400);

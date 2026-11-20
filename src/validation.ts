@@ -1,5 +1,6 @@
 /** Runtime checks for complete wire artifacts, without coercion or mutation of signed JSON. */
 import { isParsedFloat } from './auth.js';
+import { InvalidArgumentError } from './errors.js';
 
 type Check = (value: unknown) => boolean;
 const string: Check = v => typeof v === 'string';
@@ -360,7 +361,7 @@ export const validFeed = shape({
 export function checkRange(name: string, value: number | undefined, min: number, max?: number): void {
   if (value === undefined) return;
   if (!Number.isSafeInteger(value) || value < min || (max !== undefined && value > max)) {
-    throw new RangeError(`${name} must be an integer from ${min}${max === undefined ? '' : ` to ${max}`}`);
+    throw new InvalidArgumentError(`${name} must be an integer from ${min}${max === undefined ? '' : ` to ${max}`}`);
   }
 }
 

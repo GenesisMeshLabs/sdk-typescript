@@ -5,7 +5,7 @@
  */
 
 import { buildAdminHeadersWithSigner, canonicalJson, parseJson, seedSigner, type Signer } from './auth.js';
-import { fromHttpError, GenesisMeshError, NetworkError, retryAfterSeconds } from './errors.js';
+import { fromHttpError, GenesisMeshError, NetworkError, retryAfterSeconds, InvalidArgumentError } from './errors.js';
 import type { EvidenceOutbox, RecordOutbox } from './outbox.js';
 import { decodeUtf8, StrictJsonError } from './strict-json.js';
 
@@ -192,10 +192,10 @@ export class HttpTransport {
   constructor(options: ClientOptions) {
     const urls = options.baseUrls ?? (options.baseUrl !== undefined ? [options.baseUrl] : []);
     if (urls.length === 0 || urls.some(u => typeof u !== 'string' || !/^https?:\/\//.test(u))) {
-      throw new Error('baseUrl or baseUrls must give at least one http(s) URL');
+      throw new InvalidArgumentError('baseUrl or baseUrls must give at least one http(s) URL');
     }
     if (options.baseUrl !== undefined && options.baseUrls !== undefined) {
-      throw new Error('pass either baseUrl or baseUrls, not both');
+      throw new InvalidArgumentError('pass either baseUrl or baseUrls, not both');
     }
     this.baseUrls = Object.freeze(urls.map(u => u.replace(/\/$/, '')));
     this.signer = options.signer
@@ -205,12 +205,21 @@ export class HttpTransport {
     this.keyId = this.signer?.keyId ?? options.keyId ?? 'operator-local';
     if (options.audience !== undefined) this.audience = Promise.resolve(options.audience);
     this.timeout = options.timeout ?? 10_000;
+    if (!Number.isInteger(this.timeout) || this.timeout < 1 || this.timeout > 0xffff_ffff) {
+      throw new InvalidArgumentError('timeout must be a whole number of milliseconds, 1 or more');
+    }
     this.retry = { attempts: options.retry?.attempts ?? 0, baseDelayMs: options.retry?.baseDelayMs ?? 200 };
     if (!Number.isSafeInteger(this.retry.attempts) || this.retry.attempts < 0 || this.retry.attempts > 10
       || !Number.isFinite(this.retry.baseDelayMs) || this.retry.baseDelayMs < 0 || this.retry.baseDelayMs > 60_000) {
-      throw new Error('retry requires 0..10 attempts and a finite baseDelayMs between 0 and 60000');
+      throw new InvalidArgumentError('retry requires 0..10 attempts and a finite baseDelayMs between 0 and 60000');
     }
-    this.headers = options.headers ?? {};
+    this.headers = { ...options.headers };
+    for (const [name, value] of Object.entries(this.headers)) {
+      // What fetch would refuse at every request, and report as a failed connection.
+      if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || typeof value !== 'string' || /[^\t\x20-\x7e\x80-\xff]/.test(value)) {
+        throw new InvalidArgumentError(`the header ${JSON.stringify(name)} is not a header HTTP can carry`);
+      }
+    }
     this._fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
@@ -360,7 +369,7 @@ export class HttpTransport {
     const headers: Record<string, string> = { ...this.headers };
     if (spec.admin) {
       if (!this.signer) {
-        throw new Error('signingKeyBase64 is required for admin routes (or pass a signer)');
+        throw new InvalidArgumentError('signingKeyBase64 is required for admin routes (or pass a signer)');
       }
       let audience: string;
       try {

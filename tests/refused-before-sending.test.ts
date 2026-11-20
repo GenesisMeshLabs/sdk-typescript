@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { GenesisMeshClient } from '../src/index.js';
+import { GenesisMeshClient, InvalidArgumentError } from '../src/index.js';
 import { mockFetch, TEST_KEY } from './helpers.js';
 
 function client(...responses: Array<{ status: number; body: unknown }>) {
@@ -25,7 +25,7 @@ describe('arguments out of range are refused before anything is sent (1.9.0)', (
     ['a uses limit over 500', (gm: GenesisMeshClient) => gm.grants.listGrantUses('g-1', { limit: 501 })],
   ])('%s', async (_name, call) => {
     const x = client({ status: 200, body: {} });
-    await expect(call(x.gm)).rejects.toBeInstanceOf(RangeError);
+    await expect(call(x.gm)).rejects.toBeInstanceOf(InvalidArgumentError);
     expect(x.fetch).not.toHaveBeenCalled();
   });
 

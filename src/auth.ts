@@ -27,6 +27,7 @@ import {
   sign as cryptoSign,
   verify as cryptoVerify,
 } from 'node:crypto';
+import { InvalidArgumentError } from './errors.js';
 import { checkStrictJson, StrictJsonError } from './strict-json.js';
 
 /** Escape every non-ASCII UTF-16 unit as \uXXXX, as Python's ensure_ascii does. */
@@ -191,7 +192,19 @@ function encodeJson(value: unknown, ascii: boolean): string {
 
 /** Compact sorted JSON, byte-identical to the Python canonical form. */
 export function canonicalJson(value: unknown): string {
-  return encodeJson(value, true);
+  return encodeWhole(value, true);
+}
+
+/** `encodeJson` for a whole value: one that nests past the stack, or holds itself, is refused as an argument. */
+function encodeWhole(value: unknown, ascii: boolean): string {
+  try {
+    return encodeJson(value, ascii);
+  } catch (err) {
+    if (err instanceof RangeError && /call stack/i.test(err.message)) {
+      throw new InvalidArgumentError('the value nests too deeply, or holds itself, to be written as JSON');
+    }
+    throw err;
+  }
 }
 
 /**
@@ -200,7 +213,7 @@ export function canonicalJson(value: unknown): string {
  * metadata by (1.3.1). Unlike `JSON.stringify`, it encodes `bigint`.
  */
 export function jsonUtf8Size(value: unknown): number {
-  return Buffer.byteLength(encodeJson(value, false), 'utf-8');
+  return Buffer.byteLength(encodeWhole(value, false), 'utf-8');
 }
 
 /**
@@ -208,7 +221,7 @@ export function jsonUtf8Size(value: unknown): number {
  * the form of every file of an audit pack (v1.5.0), before its final newline.
  */
 export function canonicalJsonUnescaped(value: unknown): string {
-  return encodeJson(value, false);
+  return encodeWhole(value, false);
 }
 
 /**
@@ -258,10 +271,26 @@ const ED25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'he
  */
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+/**
+ * The bytes of standard, padded base64, or null for anything else: the
+ * URL-safe alphabet, missing padding, whitespace or other characters, which
+ * `Buffer.from` reads leniently and the reference implementation refuses.
+ */
+export function decodeBase64(text: unknown): Buffer | null {
+  return typeof text === 'string' && BASE64.test(text) ? Buffer.from(text, 'base64') : null;
+}
+
+function seedBytes(seedBase64: string): Buffer {
+  const seed = decodeBase64(seedBase64);
+  if (seed?.length !== 32) throw new InvalidArgumentError('the Ed25519 seed must be 32 bytes in standard, padded base64');
+  return seed;
+}
+
 /** Sign raw bytes with an Ed25519 seed (32-byte base64-encoded private key seed). */
 export function signBytes(message: Buffer, seedBase64: string): Buffer {
-  const seed = Buffer.from(seedBase64, 'base64');
-  if (seed.length !== 32) throw new Error('Ed25519 seed must be 32 bytes');
+  const seed = seedBytes(seedBase64);
   const pkcs8 = Buffer.concat([ED25519_PKCS8_PREFIX, seed]);
   const privateKey = createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' });
   return cryptoSign(null, message, privateKey);
@@ -269,9 +298,10 @@ export function signBytes(message: Buffer, seedBase64: string): Buffer {
 
 /** Verify an Ed25519 signature (base64) with a raw 32-byte public key (base64). */
 export function verifyBytes(message: Buffer, signatureBase64: string, publicKeyBase64: string): boolean {
-  const raw = Buffer.from(publicKeyBase64, 'base64');
-  const sig = Buffer.from(signatureBase64, 'base64');
-  if (raw.length !== 32 || sig.length !== 64) return false;
+  // Standard, padded base64 only, as the reference reads it.
+  const raw = decodeBase64(publicKeyBase64);
+  const sig = decodeBase64(signatureBase64);
+  if (raw?.length !== 32 || sig?.length !== 64) return false;
   const publicKey = createPublicKey({
     key: Buffer.concat([ED25519_SPKI_PREFIX, raw]),
     format: 'der',
@@ -282,8 +312,7 @@ export function verifyBytes(message: Buffer, signatureBase64: string, publicKeyB
 
 /** Raw 32-byte public key (base64) for an Ed25519 seed (base64). */
 export function publicKeyFromSeed(seedBase64: string): string {
-  const seed = Buffer.from(seedBase64, 'base64');
-  if (seed.length !== 32) throw new Error('Ed25519 seed must be 32 bytes');
+  const seed = seedBytes(seedBase64);
   const privateKey = createPrivateKey({
     key: Buffer.concat([ED25519_PKCS8_PREFIX, seed]),
     format: 'der',
@@ -302,8 +331,9 @@ export interface Signer {
   sign(message: Buffer): Buffer | Promise<Buffer>;
 }
 
-/** A Signer backed by a raw Ed25519 seed held in memory. */
+/** A Signer backed by a raw Ed25519 seed held in memory. A seed that is not 32 bytes is refused here, not at the first signature. */
 export function seedSigner(seedBase64: string, keyId: string): Signer {
+  seedBytes(seedBase64);
   return { keyId, sign: (message: Buffer) => signBytes(message, seedBase64) };
 }
 
@@ -313,7 +343,7 @@ export async function signCanonical(
   signer: Signer,
 ): Promise<{ key_id: string; sig: string }> {
   const sig = await signer.sign(Buffer.from(canonical, 'utf-8'));
-  if (sig.length !== 64) throw new Error('signer returned a signature that is not 64 bytes');
+  if (sig.length !== 64) throw new InvalidArgumentError('signer returned a signature that is not 64 bytes');
   return { key_id: signer.keyId, sig: Buffer.from(sig).toString('base64') };
 }
 
@@ -377,7 +407,7 @@ function normalizeQuery(query: AdminRequest['query']): Record<string, string[]> 
 export function adminSigningPayload(request: AdminRequest, keyId: string, timestamp: string, nonce: string): string {
   // A decoded path may itself contain '?' (from %3F); query parameters go in `query`.
   if (!request.path.startsWith('/')) {
-    throw new Error('admin request path must start with "/"');
+    throw new InvalidArgumentError('admin request path must start with "/"');
   }
   return canonicalJson({
     v: ADMIN_SIGNATURE_VERSION,

@@ -2747,6 +2747,11 @@ export class HttpTransport {
 export function inRange(value: unknown, range: NumericRange): boolean;
 
 // @public
+export class InvalidArgumentError extends GenesisMeshError {
+    constructor(message: string, code?: string);
+}
+
+// @public
 export function isKnownEntryKind(kind: unknown): boolean;
 
 // @public

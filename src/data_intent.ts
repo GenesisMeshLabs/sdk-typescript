@@ -5,6 +5,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { InvalidArgumentError } from './errors.js';
 import { pythonTimestamp, signCanonical, type Signer } from './auth.js';
 import { dataAccessIntentCanonical } from './canonical.js';
 import type { DataAccessIntent, DataSourceDescriptor } from './types.js';
@@ -33,7 +34,7 @@ export async function createDataAccessIntent(
   signer: Signer,
 ): Promise<DataAccessIntent> {
   const validFor = params.valid_for_seconds ?? 300;
-  if (!Number.isSafeInteger(validFor) || validFor <= 0) throw new Error('valid_for_seconds must be a positive integer');
+  if (!Number.isSafeInteger(validFor) || validFor <= 0) throw new InvalidArgumentError('valid_for_seconds must be a positive integer');
   const now = params.now ?? new Date();
   const intent: DataAccessIntent = {
     intent_id: params.intent_id ?? randomUUID(),

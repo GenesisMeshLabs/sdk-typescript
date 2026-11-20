@@ -6,6 +6,7 @@
  */
 
 import type { Signer } from './auth.js';
+import { pathSegment, InvalidArgumentError, isoTime } from './errors.js';
 import { listIn, unreadAnswer, withList, type HttpTransport } from './client.js';
 import type { RecordSubmission } from './evidence_store.js';
 import {
@@ -156,7 +157,7 @@ export interface GrantUseSubmission extends RecordSubmission {
 }
 
 function time(value: string | Date | undefined): string | undefined {
-  return value instanceof Date ? value.toISOString() : value;
+  return value === undefined ? undefined : isoTime(value);
 }
 
 /** Pre-issued grants (v1.6.0). */
@@ -205,7 +206,7 @@ export class GrantsClient {
 
   /** One grant, its state and its revocation (admin, read tier); `404 grant_not_found`. */
   getGrant(grantId: string): Promise<GrantDetail> {
-    return this.http.adminGet<GrantDetail>(`/admin/grants/${encodeURIComponent(grantId)}`);
+    return this.http.adminGet<GrantDetail>(`/admin/grants/${pathSegment(grantId)}`);
   }
 
   /**
@@ -219,7 +220,7 @@ export class GrantsClient {
     } catch (err) {
       return Promise.reject(err);
     }
-    return withList(this.http.adminGet<GrantUses>(`/admin/grants/${encodeURIComponent(grantId)}/uses`, { ...params }), 'uses');
+    return withList(this.http.adminGet<GrantUses>(`/admin/grants/${pathSegment(grantId)}/uses`, { ...params }), 'uses');
   }
 
   /** A grant's whole use chain, newest first, following pages (admin, read tier; 1.9.0). */
@@ -242,7 +243,7 @@ export class GrantsClient {
    * `detail`; the revocation's `reason` is `operator`. `409 grant_already_revoked`.
    */
   revokeGrant(grantId: string, reason?: string): Promise<GrantRevoked> {
-    return this.http.adminPost<GrantRevoked>(`/admin/grants/${encodeURIComponent(grantId)}/revoke`,
+    return this.http.adminPost<GrantRevoked>(`/admin/grants/${pathSegment(grantId)}/revoke`,
       reason === undefined ? {} : { reason });
   }
 
@@ -275,6 +276,6 @@ export class GrantsClient {
 }
 
 function requireSigner(signer: Signer | undefined): Signer {
-  if (!signer) throw new Error('requestTimeToken needs the bearer key\'s signer to sign the request');
+  if (!signer) throw new InvalidArgumentError('requestTimeToken needs the bearer key\'s signer to sign the request');
   return signer;
 }
