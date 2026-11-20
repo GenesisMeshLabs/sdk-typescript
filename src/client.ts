@@ -59,7 +59,10 @@ export interface ClientOptions {
    * otherwise it is not replayed and the next request starts elsewhere.
    */
   baseUrls?: string[];
-  /** Base64-encoded raw Ed25519 seed (32 bytes, from operator.key). Required for admin routes unless `signer` is set. */
+  /**
+   * Base64-encoded raw Ed25519 seed (32 bytes, from operator.key), in standard, padded base64 without whitespace
+   * (trim what you read from a file). Required for admin routes unless `signer` is set.
+   */
   signingKeyBase64?: string;
   /** Key ID sent in X-Admin-Key-Id - must match a key registered with the NA. Ignored when `signer` is set. */
   keyId?: string;
@@ -71,11 +74,14 @@ export interface ClientOptions {
    * (`network_authority.public_key`).
    */
   audience?: string;
-  /** Request timeout in milliseconds. Default 10 000. */
+  /** Request timeout: a whole number of milliseconds from 1 to 2147483647 (checked by the constructor, 1.11.0). Default 10 000. */
   timeout?: number;
   /** Retries for idempotent requests on network errors, 429, 502, 503 and 504. Off by default. */
   retry?: RetryOptions;
-  /** Extra headers on every request (e.g. for an API gateway in front of the NA). */
+  /**
+   * Extra headers on every request (e.g. for an API gateway in front of the NA): a plain object. A name or value
+   * HTTP cannot carry is refused by the constructor (1.11.0).
+   */
   headers?: Record<string, string>;
   /**
    * The `fetch` requests are sent with, for a test or another runtime. It is called with `redirect: 'manual'` and
@@ -119,6 +125,14 @@ const RETRYABLE_STATUS = new Set([429, 502, 503, 504]);
  * request would reach another route: `encodeURIComponent` keeps `/`, `?`, `#` and `%`
  * inside a caller's ID, but leaves `.` and `..` as they are.
  */
+/**
+ * True for a header value fetch sends: Latin-1 without NUL, CR or LF inside.
+ * Whitespace around it, a line break included, is what fetch strips.
+ */
+function headerValue(value: unknown): boolean {
+  return typeof value === 'string' && !/[^\t\x20-\x7e\x80-\xff]/.test(value.replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, ''));
+}
+
 function checkPathSegments(path: string): void {
   const segment = path.split('?')[0]!.split('/').find(s => /^(?:\.|%2e){1,2}$/i.test(s));
   if (segment !== undefined) {
@@ -191,7 +205,7 @@ export class HttpTransport {
 
   constructor(options: ClientOptions) {
     const urls = options.baseUrls ?? (options.baseUrl !== undefined ? [options.baseUrl] : []);
-    if (urls.length === 0 || urls.some(u => typeof u !== 'string' || !/^https?:\/\//.test(u))) {
+    if (!Array.isArray(urls) || urls.length === 0 || urls.some(u => typeof u !== 'string' || !/^https?:\/\//.test(u))) {
       throw new InvalidArgumentError('baseUrl or baseUrls must give at least one http(s) URL');
     }
     if (options.baseUrl !== undefined && options.baseUrls !== undefined) {
@@ -205,20 +219,29 @@ export class HttpTransport {
     this.keyId = this.signer?.keyId ?? options.keyId ?? 'operator-local';
     if (options.audience !== undefined) this.audience = Promise.resolve(options.audience);
     this.timeout = options.timeout ?? 10_000;
-    if (!Number.isInteger(this.timeout) || this.timeout < 1 || this.timeout > 0xffff_ffff) {
-      throw new InvalidArgumentError('timeout must be a whole number of milliseconds, 1 or more');
+    // A timer takes at most 2^31 - 1 ms: past that Node fires it after 1 ms.
+    if (!Number.isInteger(this.timeout) || this.timeout < 1 || this.timeout > 0x7fff_ffff) {
+      throw new InvalidArgumentError('timeout must be a whole number of milliseconds from 1 to 2147483647');
     }
     this.retry = { attempts: options.retry?.attempts ?? 0, baseDelayMs: options.retry?.baseDelayMs ?? 200 };
     if (!Number.isSafeInteger(this.retry.attempts) || this.retry.attempts < 0 || this.retry.attempts > 10
       || !Number.isFinite(this.retry.baseDelayMs) || this.retry.baseDelayMs < 0 || this.retry.baseDelayMs > 60_000) {
       throw new InvalidArgumentError('retry requires 0..10 attempts and a finite baseDelayMs between 0 and 60000');
     }
+    if (options.headers !== undefined && (typeof options.headers !== 'object' || options.headers === null
+      || Object.getPrototypeOf(options.headers) !== Object.prototype)) {
+      throw new InvalidArgumentError('headers must be a plain object of header names and values');
+    }
     this.headers = { ...options.headers };
     for (const [name, value] of Object.entries(this.headers)) {
       // What fetch would refuse at every request, and report as a failed connection.
-      if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || typeof value !== 'string' || /[^\t\x20-\x7e\x80-\xff]/.test(value)) {
+      if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || !headerValue(value)) {
         throw new InvalidArgumentError(`the header ${JSON.stringify(name)} is not a header HTTP can carry`);
       }
+    }
+    // The key ID is sent as a header and signed as it is: one fetch would change or refuse is refused here.
+    if (!headerValue(this.keyId) || this.keyId !== this.keyId.trim()) {
+      throw new InvalidArgumentError('keyId is not a value an HTTP header can carry');
     }
     this._fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
   }

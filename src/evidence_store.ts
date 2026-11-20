@@ -837,7 +837,7 @@ export class EvidenceStoreClient {
   }
 
   /** A review: pending, or decided with its stored record (admin, read tier; v1.4.0). */
-  review(reviewId: string): Promise<ReviewDetail> {
+  async review(reviewId: string): Promise<ReviewDetail> {
     return this.http.adminGet<ReviewDetail>(`/admin/evidence/reviews/${pathSegment(reviewId)}`);
   }
 
@@ -849,7 +849,7 @@ export class EvidenceStoreClient {
    * `ReviewRecord` it signs, so the approval verifies offline
    * (`reviewApprovalProblem`).
    */
-  decideReview(reviewId: string, decision: ReviewDecision): Promise<ReviewDecided> {
+  async decideReview(reviewId: string, decision: ReviewDecision): Promise<ReviewDecided> {
     // 1.9.0: a waiver's end is given exactly for a waiver; otherwise the NA refuses it, after a signed request.
     if ((decision.verdict === 'waive_until') !== (decision.waive_until !== undefined)) {
       return Promise.reject(new InvalidArgumentError("a waiver's end (waive_until) is given exactly for the verdict waive_until"));
@@ -905,7 +905,7 @@ export class EvidenceStoreClient {
   }
 
   /** Judge an observation once (admin); returns the existing judgement when it was judged before. */
-  judgeObservation(observationId: string): Promise<JudgementSubmission> {
+  async judgeObservation(observationId: string): Promise<JudgementSubmission> {
     return this.http.adminPost<JudgementSubmission>(
       `/admin/evidence/observations/${pathSegment(observationId)}/judge`, {}, true,
     );
@@ -1185,7 +1185,7 @@ export class EvidenceStoreClient {
   }
 
   /** A vendor's decisions and the evidence under them, verified by the NA (admin). */
-  vendorHistory(vendorId: string): Promise<VendorHistory> {
+  async vendorHistory(vendorId: string): Promise<VendorHistory> {
     return withList(this.http.adminGet<VendorHistory>(`/admin/evidence/vendors/${pathSegment(vendorId)}`), 'entries');
   }
 
@@ -1252,7 +1252,7 @@ export class EvidenceStoreClient {
   /**
    * One page of the NA's signed store anchors, in order (admin, read tier;
    * v1.2.0). 1.9.0: a `limit` outside 1 to 1000, or a negative `after_anchor`,
-   * is refused (`RangeError`) before anything is sent.
+   * is refused (`InvalidArgumentError`) before anything is sent.
    */
   anchors(params: { after_anchor?: number; limit?: number } = {}): Promise<AnchorPage> {
     try {

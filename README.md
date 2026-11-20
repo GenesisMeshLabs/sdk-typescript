@@ -412,7 +412,7 @@ An ID of `.` or `..`, or a resource ID with such a segment, fails with
 An argument or option refused in this process, before anything is signed or
 sent, is an `InvalidArgumentError` (`invalid_argument`, status 0; 1.11.0): a
 page size out of range, an identifier that is not well-formed Unicode, a
-`timeout` that is not a whole number of milliseconds, a header HTTP cannot
+`timeout` that is not a whole number of milliseconds from 1 to 2147483647, a header or key ID HTTP cannot
 carry, a signing key that is not 32 bytes in standard, padded base64.
 
 ## Admin authentication

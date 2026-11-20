@@ -172,7 +172,7 @@ export class GrantsClient {
    * grant_issuance_conflict`: what the grant rests on changed meanwhile;
    * retry (`isRetryableConflict`).
    */
-  issueGrant(params: IssueGrantParams): Promise<IssuedGrant> {
+  async issueGrant(params: IssueGrantParams): Promise<IssuedGrant> {
     const body: Record<string, unknown> = { ...params, valid_until: time(params.valid_until) };
     if (params.valid_from !== undefined) body['valid_from'] = time(params.valid_from);
     return this.http.adminPost<IssuedGrant>('/admin/grants', body);
@@ -180,7 +180,7 @@ export class GrantsClient {
 
   /**
    * Grants, newest first (admin, read tier). Follow `next_before`, or use
-   * `allGrants`. 1.9.0: a `limit` outside 1 to 500 is refused (`RangeError`)
+   * `allGrants`. 1.9.0: a `limit` outside 1 to 500 is refused (`InvalidArgumentError`)
    * before anything is sent.
    */
   listGrants(params: GrantListParams = {}): Promise<GrantList> {
@@ -205,7 +205,7 @@ export class GrantsClient {
   }
 
   /** One grant, its state and its revocation (admin, read tier); `404 grant_not_found`. */
-  getGrant(grantId: string): Promise<GrantDetail> {
+  async getGrant(grantId: string): Promise<GrantDetail> {
     return this.http.adminGet<GrantDetail>(`/admin/grants/${pathSegment(grantId)}`);
   }
 
@@ -214,7 +214,7 @@ export class GrantsClient {
    * and quarantined uses that continued it. Follow `next_before`. A use refused
    * as a conflict or a chain mismatch is not in the chain.
    */
-  listGrantUses(grantId: string, params: GrantUsesParams = {}): Promise<GrantUses> {
+  async listGrantUses(grantId: string, params: GrantUsesParams = {}): Promise<GrantUses> {
     try {
       checkRange('limit', params.limit, 1, MAX_GRANT_PAGE);
     } catch (err) {
@@ -242,7 +242,7 @@ export class GrantsClient {
    * refused. `reason` (1 to 1024 characters) is recorded as the revocation's
    * `detail`; the revocation's `reason` is `operator`. `409 grant_already_revoked`.
    */
-  revokeGrant(grantId: string, reason?: string): Promise<GrantRevoked> {
+  async revokeGrant(grantId: string, reason?: string): Promise<GrantRevoked> {
     return this.http.adminPost<GrantRevoked>(`/admin/grants/${pathSegment(grantId)}/revoke`,
       reason === undefined ? {} : { reason });
   }

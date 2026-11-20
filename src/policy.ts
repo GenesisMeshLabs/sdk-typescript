@@ -46,7 +46,7 @@ export class PolicyClient {
   }
 
   /** Every version of one policy, newest first, with the signed bodies (admin). */
-  history(policyId: string): Promise<PolicyHistory> {
+  async history(policyId: string): Promise<PolicyHistory> {
     return this.http.adminGet<PolicyHistory>(`/admin/boundary-policies/${pathSegment(policyId)}/history`);
   }
 

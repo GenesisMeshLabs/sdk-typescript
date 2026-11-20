@@ -296,11 +296,42 @@ export function signBytes(message: Buffer, seedBase64: string): Buffer {
   return cryptoSign(null, message, privateKey);
 }
 
+/**
+ * The bytes of base64 as the reference reads a signature or a key it verifies
+ * with (Python's `base64.b64decode` without `validate`), or null where that
+ * raises: characters outside the standard alphabet are skipped (so the
+ * URL-safe `-` and `_` are dropped, not read), reading ends at complete
+ * padding, and data without its padding is refused. Text outside ASCII is
+ * refused. A store the NA holds as verified then verifies here too, and
+ * nothing the NA refuses does.
+ */
+export function decodeBase64Lenient(text: unknown): Buffer | null {
+  // Text outside ASCII is refused wherever it stands, past the padding too.
+  // eslint-disable-next-line no-control-regex
+  if (typeof text !== 'string' || /[^\x00-\x7f]/.test(text)) return null;
+  let data = '';
+  let pads = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    const ch = text[i]!;
+    if (ch === '=') {
+      const quad = data.length % 4;
+      if (quad >= 2 && quad + ++pads >= 4) return Buffer.from(data, 'base64');
+      continue;
+    }
+    if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a) || (code >= 0x30 && code <= 0x39) || ch === '+' || ch === '/') {
+      data += ch;
+      pads = 0;
+    }
+  }
+  return data.length % 4 === 0 ? Buffer.from(data, 'base64') : null;
+}
+
 /** Verify an Ed25519 signature (base64) with a raw 32-byte public key (base64). */
 export function verifyBytes(message: Buffer, signatureBase64: string, publicKeyBase64: string): boolean {
-  // Standard, padded base64 only, as the reference reads it.
-  const raw = decodeBase64(publicKeyBase64);
-  const sig = decodeBase64(signatureBase64);
+  // Read as the reference reads them, so both verify the same records.
+  const raw = decodeBase64Lenient(publicKeyBase64);
+  const sig = decodeBase64Lenient(signatureBase64);
   if (raw?.length !== 32 || sig?.length !== 64) return false;
   const publicKey = createPublicKey({
     key: Buffer.concat([ED25519_SPKI_PREFIX, raw]),
@@ -343,7 +374,7 @@ export async function signCanonical(
   signer: Signer,
 ): Promise<{ key_id: string; sig: string }> {
   const sig = await signer.sign(Buffer.from(canonical, 'utf-8'));
-  if (sig.length !== 64) throw new InvalidArgumentError('signer returned a signature that is not 64 bytes');
+  if (!(sig instanceof Uint8Array) || sig.length !== 64) throw new InvalidArgumentError('signer returned a signature that is not 64 bytes');
   return { key_id: signer.keyId, sig: Buffer.from(sig).toString('base64') };
 }
 
@@ -359,6 +390,7 @@ export function verifyCanonical(canonical: string, sig: string, publicKeys: read
  * (`.561Z`) would come back as `.561000Z` and break a signature over it.
  */
 export function pythonTimestamp(date: Date = new Date()): string {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) throw new InvalidArgumentError('a time given as a Date holds no valid time');
   const iso = date.toISOString();
   const ms = date.getUTCMilliseconds();
   const base = iso.slice(0, 19);
