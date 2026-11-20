@@ -39,10 +39,14 @@ request was sent.
 
 ```typescript
 const r = await gm.health.readiness();
-// { ready, status, instance, ha_mode, rate_limiter,
+// { ready, status, ha_mode, rate_limiter,
 //   database: { backend, writable, schema_version, expected_schema_version, error? },
 //   signing_key: { key_id, provider, fingerprint },
 //   na_key: { state, key_sequence?, signs_from? } }
+
+// From core 1.11.2 the NA names its instance and database only to a signed read (read tier):
+const named = await gm.health.readiness({ signed: true });
+// named.instance, named.db_path
 
 for (const e of await gm.health.endpoints()) {
   console.log(e.base_url, e.reachable, e.ready, e.readiness?.signing_key.fingerprint);

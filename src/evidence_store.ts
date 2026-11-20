@@ -1,7 +1,7 @@
 import type { StoreAnchor } from './anchors.js';
 import type { ArchiveRecord, AuditPackManifest, AuditPackResponse } from './audit-pack.js';
 import { checkMetadataOnly, SecretMaterialError } from './execution.js';
-import type { HttpTransport } from './client.js';
+import { listIn, unreadAnswer, type HttpTransport } from './client.js';
 import { executionDigest } from './canonical.js';
 import { GenesisMeshError, NetworkError, NotFoundError } from './errors.js';
 import {
@@ -798,7 +798,7 @@ export class EvidenceStoreClient {
     let after: string | undefined;
     for (;;) {
       const page: RemediationQueue = await this.listRemediations({ ...params, ...(after !== undefined ? { after } : {}) });
-      yield* page.remediations;
+      yield* listIn(page, 'remediations') as typeof page.remediations;
       if (page.next_after === null || page.next_after === undefined) return;
       if (page.next_after === after) throw new Error('remediation queue cursor did not advance');
       after = page.next_after;
@@ -932,7 +932,7 @@ export class EvidenceStoreClient {
       const page: ResourceChanges = await this.resourceChanges(resourceId, {
         ...(limit !== undefined ? { limit } : {}), ...(after !== undefined ? { after_sequence: after } : {}),
       });
-      yield* page.changes;
+      yield* listIn(page, 'changes') as typeof page.changes;
       const next = page.next_after_sequence;
       if (next === null || next === undefined) {
         if (page.truncated) throw new Error('the resource has more changes than the NA returns; upgrade the NA to page them');
@@ -947,7 +947,7 @@ export class EvidenceStoreClient {
 
   /** Operator key holders, as the store records them (admin). */
   async operatorHolders(): Promise<OperatorKeyHolder[]> {
-    return (await this.http.adminGet<{ holders: OperatorKeyHolder[] }>('/admin/evidence/operator-holders')).holders;
+    return listIn<OperatorKeyHolder>(await this.http.adminGet<{ holders: OperatorKeyHolder[] }>('/admin/evidence/operator-holders'), 'holders');
   }
 
   /** Propose a new holder for an operator key (admin, privileged); a key of another holder approves it. */
@@ -1157,7 +1157,7 @@ export class EvidenceStoreClient {
       if (page.next_after_sequence !== null && (!Number.isSafeInteger(page.next_after_sequence) || page.next_after_sequence <= after)) {
         throw new Error('evidence search cursor did not advance');
       }
-      yield* page.entries;
+      yield* listIn(page, 'entries') as typeof page.entries;
       after = page.next_after_sequence;
     }
   }
@@ -1213,7 +1213,7 @@ export class EvidenceStoreClient {
   /** Registered executor keys, retired keys included (admin). */
   async listExecutorKeys(): Promise<ExecutorKeyRecord[]> {
     const body = await this.http.adminGet<{ executor_keys: ExecutorKeyRecord[] }>('/admin/evidence/executor-keys');
-    return body.executor_keys;
+    return listIn<ExecutorKeyRecord>(body, 'executor_keys');
   }
 
   /** Register a controller's executor signing key (admin, privileged). */
@@ -1337,6 +1337,11 @@ export class EvidenceStoreClient {
   async resourceHead(resourceId: string): Promise<ResourceHead | null> {
     try {
       const head = await this.storedResourceHead(resourceId);
+      // A head without a position or a digest is not the NA's: a record chained from it would be refused for good.
+      if (!Number.isSafeInteger(head.resource_sequence) || head.resource_sequence < 1
+        || typeof head.record_digest !== 'string' || !head.record_digest) {
+        throw unreadAnswer(200, `the answer names no head for resource ${resourceId}`);
+      }
       return { resource_sequence: head.resource_sequence, record_digest: head.record_digest };
     } catch (err) {
       if (!(err instanceof NotFoundError)) throw err;
