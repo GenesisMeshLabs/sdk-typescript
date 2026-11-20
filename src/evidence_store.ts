@@ -3,7 +3,7 @@ import type { ArchiveRecord, AuditPackManifest, AuditPackResponse } from './audi
 import { checkMetadataOnly, SecretMaterialError } from './execution.js';
 import { listIn, unreadAnswer, withList, type HttpTransport } from './client.js';
 import { executionDigest } from './canonical.js';
-import { GenesisMeshError, NetworkError, NotFoundError } from './errors.js';
+import { GenesisMeshError, NetworkError, NotFoundError, pathSegment, InvalidArgumentError, isoTime } from './errors.js';
 import {
   outOfBandDigest,
   type BreakGlassRecord,
@@ -442,7 +442,7 @@ export type { ResourceState } from './types.js';
 const MAX_PAGE = 1000;
 
 function resourcePath(resourceId: string): string {
-  return resourceId.split('/').map(encodeURIComponent).join('/');
+  return resourceId.split('/').map(pathSegment).join('/');
 }
 
 /** The records a signed record chains from: its predecessor under the decision and on the resource. */
@@ -523,6 +523,9 @@ export class EvidenceStoreClient {
    * `status: "duplicate"`, so it is safe to retry.
    */
   async submit(evidence: ExecutionEvidence): Promise<EvidenceSubmission> {
+    if (typeof evidence !== 'object' || evidence === null || Array.isArray(evidence)) {
+      throw new InvalidArgumentError('evidence must be a signed execution record');
+    }
     const reason = checkMetadataOnly(evidence.execution_parameters, evidence.outcome_detail);
     if (reason) throw new SecretMaterialError(reason);
     return this.http.publicPost<EvidenceSubmission>('/evidence/execution', { evidence }, true);
@@ -807,7 +810,7 @@ export class EvidenceStoreClient {
 
   /** One judgement's or decision's remediation state, its reviews and its stored records (admin, read tier; v1.4.0). */
   remediation(subjectId: string): Promise<RemediationDetail> {
-    return this.http.adminGet<RemediationDetail>(`/admin/evidence/remediations/${encodeURIComponent(subjectId)}`);
+    return this.http.adminGet<RemediationDetail>(`/admin/evidence/remediations/${pathSegment(subjectId)}`);
   }
 
   /**
@@ -817,7 +820,7 @@ export class EvidenceStoreClient {
    */
   markNotified(subjectId: string, channel?: string): Promise<RemediationStatus> {
     return this.http.adminPost<RemediationStatus>(
-      `/admin/evidence/remediations/${encodeURIComponent(subjectId)}/notified`,
+      `/admin/evidence/remediations/${pathSegment(subjectId)}/notified`,
       channel === undefined ? {} : { channel },
     );
   }
@@ -834,8 +837,8 @@ export class EvidenceStoreClient {
   }
 
   /** A review: pending, or decided with its stored record (admin, read tier; v1.4.0). */
-  review(reviewId: string): Promise<ReviewDetail> {
-    return this.http.adminGet<ReviewDetail>(`/admin/evidence/reviews/${encodeURIComponent(reviewId)}`);
+  async review(reviewId: string): Promise<ReviewDetail> {
+    return this.http.adminGet<ReviewDetail>(`/admin/evidence/reviews/${pathSegment(reviewId)}`);
   }
 
   /**
@@ -846,17 +849,21 @@ export class EvidenceStoreClient {
    * `ReviewRecord` it signs, so the approval verifies offline
    * (`reviewApprovalProblem`).
    */
-  decideReview(reviewId: string, decision: ReviewDecision): Promise<ReviewDecided> {
+  async decideReview(reviewId: string, decision: ReviewDecision): Promise<ReviewDecided> {
     // 1.9.0: a waiver's end is given exactly for a waiver; otherwise the NA refuses it, after a signed request.
     if ((decision.verdict === 'waive_until') !== (decision.waive_until !== undefined)) {
-      return Promise.reject(new Error("a waiver's end (waive_until) is given exactly for the verdict waive_until"));
+      return Promise.reject(new InvalidArgumentError("a waiver's end (waive_until) is given exactly for the verdict waive_until"));
     }
     const body: Record<string, unknown> = { verdict: decision.verdict };
     if (decision.waive_until !== undefined) {
-      body['waive_until'] = decision.waive_until instanceof Date ? decision.waive_until.toISOString() : decision.waive_until;
+      try {
+        body['waive_until'] = isoTime(decision.waive_until);
+      } catch (err) {
+        return Promise.reject(err);
+      }
     }
     if (decision.note !== undefined) body['note'] = decision.note;
-    return this.http.adminPost<ReviewDecided>(`/admin/evidence/reviews/${encodeURIComponent(reviewId)}/decide`, body);
+    return this.http.adminPost<ReviewDecided>(`/admin/evidence/reviews/${pathSegment(reviewId)}/decide`, body);
   }
 
   /**
@@ -898,16 +905,16 @@ export class EvidenceStoreClient {
   }
 
   /** Judge an observation once (admin); returns the existing judgement when it was judged before. */
-  judgeObservation(observationId: string): Promise<JudgementSubmission> {
+  async judgeObservation(observationId: string): Promise<JudgementSubmission> {
     return this.http.adminPost<JudgementSubmission>(
-      `/admin/evidence/observations/${encodeURIComponent(observationId)}/judge`, {}, true,
+      `/admin/evidence/observations/${pathSegment(observationId)}/judge`, {}, true,
     );
   }
 
   /** Judge a break-glass record once (admin); returns the existing judgement when it was judged before. */
   judgeBreakGlass(breakGlassId: string): Promise<JudgementSubmission> {
     return this.http.adminPost<JudgementSubmission>(
-      `/admin/evidence/break-glass/${encodeURIComponent(breakGlassId)}/judge`, {}, true,
+      `/admin/evidence/break-glass/${pathSegment(breakGlassId)}/judge`, {}, true,
     );
   }
 
@@ -952,13 +959,13 @@ export class EvidenceStoreClient {
 
   /** Propose a new holder for an operator key (admin, privileged); a key of another holder approves it. */
   proposeHolder(keyId: string, holder: string): Promise<HolderChange> {
-    return this.http.adminPost<HolderChange>(`/admin/operator-keys/${encodeURIComponent(keyId)}/holder`, { holder });
+    return this.http.adminPost<HolderChange>(`/admin/operator-keys/${pathSegment(keyId)}/holder`, { holder });
   }
 
   /** Approve a holder change with a privileged key of a different holder (admin, privileged). */
   approveHolder(proposalId: string): Promise<HolderChange> {
     return this.http.adminPost<HolderChange>(
-      `/admin/operator-keys/holder-changes/${encodeURIComponent(proposalId)}/approve`, {},
+      `/admin/operator-keys/holder-changes/${pathSegment(proposalId)}/approve`, {},
     );
   }
 
@@ -1178,8 +1185,8 @@ export class EvidenceStoreClient {
   }
 
   /** A vendor's decisions and the evidence under them, verified by the NA (admin). */
-  vendorHistory(vendorId: string): Promise<VendorHistory> {
-    return withList(this.http.adminGet<VendorHistory>(`/admin/evidence/vendors/${encodeURIComponent(vendorId)}`), 'entries');
+  async vendorHistory(vendorId: string): Promise<VendorHistory> {
+    return withList(this.http.adminGet<VendorHistory>(`/admin/evidence/vendors/${pathSegment(vendorId)}`), 'entries');
   }
 
   /** One page of `gm.evidence.event` JSON Lines, unparsed (admin). */
@@ -1196,7 +1203,7 @@ export class EvidenceStoreClient {
   async *exportAll(sinceSequence = 0, pageSize = MAX_PAGE): AsyncGenerator<EvidenceEvent> {
     if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > MAX_PAGE
       || !Number.isSafeInteger(sinceSequence) || sinceSequence < 0) {
-      throw new Error('export requires a nonnegative cursor and page size between 1 and 1000');
+      throw new InvalidArgumentError('export requires a nonnegative cursor and page size between 1 and 1000');
     }
     let since = sinceSequence;
     for (;;) {
@@ -1224,7 +1231,7 @@ export class EvidenceStoreClient {
   /** Retire an executor key: it still verifies old records and can sign no new ones (admin, privileged). */
   retireExecutorKey(keyId: string): Promise<ExecutorKeyState> {
     return this.http.adminPost<ExecutorKeyState>(
-      `/admin/evidence/executor-keys/${encodeURIComponent(keyId)}/retire`,
+      `/admin/evidence/executor-keys/${pathSegment(keyId)}/retire`,
       {},
     );
   }
@@ -1245,7 +1252,7 @@ export class EvidenceStoreClient {
   /**
    * One page of the NA's signed store anchors, in order (admin, read tier;
    * v1.2.0). 1.9.0: a `limit` outside 1 to 1000, or a negative `after_anchor`,
-   * is refused (`RangeError`) before anything is sent.
+   * is refused (`InvalidArgumentError`) before anything is sent.
    */
   anchors(params: { after_anchor?: number; limit?: number } = {}): Promise<AnchorPage> {
     try {

@@ -47,7 +47,7 @@
 import { randomUUID } from 'node:crypto';
 import { cloneJson, type Signer, verifyBytes } from './auth.js';
 import type { AttestationClient } from './attestation.js';
-import { GenesisMeshError } from './errors.js';
+import { GenesisMeshError, InvalidArgumentError } from './errors.js';
 import { ExecutionRecorder } from './execution.js';
 import {
   evaluationFailure, governedAction, GovernedActionError, EvidenceNotKeptError, withoutRefusedMetadata,
@@ -254,7 +254,7 @@ export class GrantHolder {
       grant: options.grant, time_token: options.timeToken, uses: 0, head_digest: null, head_executed_at: null,
       revocation_feed: null, unusable: null,
     } : null;
-    if (state === null) throw new Error('GrantHolder needs grant and timeToken, or state');
+    if (state === null) throw new InvalidArgumentError('GrantHolder needs grant and timeToken, or state');
     this.clients = options.clients;
     this.signer = options.signer;
     this.naKeys = options.naPublicKeys;
@@ -478,7 +478,7 @@ export class GrantHolder {
     const state = this.current;
     const grant = state.grant;
     if ((params.resource_id === undefined) !== (params.resource_action === undefined)) {
-      throw new Error('resource_id and resource_action go together');
+      throw new InvalidArgumentError('resource_id and resource_action go together');
     }
     const parameters = params.request_parameters ?? {};
     // Refused before anything runs: the NA would refuse such a use and never store it.

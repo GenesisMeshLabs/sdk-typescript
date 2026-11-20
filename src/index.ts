@@ -525,6 +525,7 @@ export {
   isRetryableConflict,
   NetworkError,
   BadRequestError,
+  InvalidArgumentError,
 } from './errors.js';
 
 // Types

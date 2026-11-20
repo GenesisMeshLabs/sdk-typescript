@@ -1,4 +1,5 @@
 import { listIn, type HttpTransport } from './client.js';
+import { pathSegment } from './errors.js';
 import type {
   ActivePolicyStatus,
   BoundaryPolicy,
@@ -45,14 +46,14 @@ export class PolicyClient {
   }
 
   /** Every version of one policy, newest first, with the signed bodies (admin). */
-  history(policyId: string): Promise<PolicyHistory> {
-    return this.http.adminGet<PolicyHistory>(`/admin/boundary-policies/${encodeURIComponent(policyId)}/history`);
+  async history(policyId: string): Promise<PolicyHistory> {
+    return this.http.adminGet<PolicyHistory>(`/admin/boundary-policies/${pathSegment(policyId)}/history`);
   }
 
   /** Activate a version; activating an older version is the rollback (admin, privileged). */
   activate(policyId: string, version: number): Promise<PolicyActivation> {
     return this.http.adminPost<PolicyActivation>(
-      `/admin/boundary-policies/${encodeURIComponent(policyId)}/activate`,
+      `/admin/boundary-policies/${pathSegment(policyId)}/activate`,
       { version },
     );
   }
@@ -60,7 +61,7 @@ export class PolicyClient {
   /** Deactivate an active version (admin, privileged). */
   deactivate(policyId: string, version: number): Promise<PolicyActivation> {
     return this.http.adminPost<PolicyActivation>(
-      `/admin/boundary-policies/${encodeURIComponent(policyId)}/deactivate`,
+      `/admin/boundary-policies/${pathSegment(policyId)}/deactivate`,
       { version },
     );
   }

@@ -65,7 +65,7 @@ Reading (read tier):
 
 From 1.9.0 `allGrants({ status, bearer_key_id, limit })` and
 `allGrantUses(id, limit)` follow the pages, and a `limit` outside 1 to 500 is
-refused (`RangeError`) before anything is sent.
+refused (`InvalidArgumentError`; before 1.11.0 a `RangeError`) before anything is sent.
 
 `revokeGrant(id, reason)` revokes one (privileged): `reason` is stored as the
 revocation's `detail`, and the revocation's `reason` is `operator`. The NA

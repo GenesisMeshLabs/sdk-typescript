@@ -6,6 +6,7 @@
  */
 
 import type { Signer } from './auth.js';
+import { pathSegment, InvalidArgumentError, isoTime } from './errors.js';
 import { listIn, unreadAnswer, withList, type HttpTransport } from './client.js';
 import type { RecordSubmission } from './evidence_store.js';
 import {
@@ -156,7 +157,7 @@ export interface GrantUseSubmission extends RecordSubmission {
 }
 
 function time(value: string | Date | undefined): string | undefined {
-  return value instanceof Date ? value.toISOString() : value;
+  return value === undefined ? undefined : isoTime(value);
 }
 
 /** Pre-issued grants (v1.6.0). */
@@ -171,7 +172,7 @@ export class GrantsClient {
    * grant_issuance_conflict`: what the grant rests on changed meanwhile;
    * retry (`isRetryableConflict`).
    */
-  issueGrant(params: IssueGrantParams): Promise<IssuedGrant> {
+  async issueGrant(params: IssueGrantParams): Promise<IssuedGrant> {
     const body: Record<string, unknown> = { ...params, valid_until: time(params.valid_until) };
     if (params.valid_from !== undefined) body['valid_from'] = time(params.valid_from);
     return this.http.adminPost<IssuedGrant>('/admin/grants', body);
@@ -179,7 +180,7 @@ export class GrantsClient {
 
   /**
    * Grants, newest first (admin, read tier). Follow `next_before`, or use
-   * `allGrants`. 1.9.0: a `limit` outside 1 to 500 is refused (`RangeError`)
+   * `allGrants`. 1.9.0: a `limit` outside 1 to 500 is refused (`InvalidArgumentError`)
    * before anything is sent.
    */
   listGrants(params: GrantListParams = {}): Promise<GrantList> {
@@ -204,8 +205,8 @@ export class GrantsClient {
   }
 
   /** One grant, its state and its revocation (admin, read tier); `404 grant_not_found`. */
-  getGrant(grantId: string): Promise<GrantDetail> {
-    return this.http.adminGet<GrantDetail>(`/admin/grants/${encodeURIComponent(grantId)}`);
+  async getGrant(grantId: string): Promise<GrantDetail> {
+    return this.http.adminGet<GrantDetail>(`/admin/grants/${pathSegment(grantId)}`);
   }
 
   /**
@@ -213,13 +214,13 @@ export class GrantsClient {
    * and quarantined uses that continued it. Follow `next_before`. A use refused
    * as a conflict or a chain mismatch is not in the chain.
    */
-  listGrantUses(grantId: string, params: GrantUsesParams = {}): Promise<GrantUses> {
+  async listGrantUses(grantId: string, params: GrantUsesParams = {}): Promise<GrantUses> {
     try {
       checkRange('limit', params.limit, 1, MAX_GRANT_PAGE);
     } catch (err) {
       return Promise.reject(err);
     }
-    return withList(this.http.adminGet<GrantUses>(`/admin/grants/${encodeURIComponent(grantId)}/uses`, { ...params }), 'uses');
+    return withList(this.http.adminGet<GrantUses>(`/admin/grants/${pathSegment(grantId)}/uses`, { ...params }), 'uses');
   }
 
   /** A grant's whole use chain, newest first, following pages (admin, read tier; 1.9.0). */
@@ -241,8 +242,8 @@ export class GrantsClient {
    * refused. `reason` (1 to 1024 characters) is recorded as the revocation's
    * `detail`; the revocation's `reason` is `operator`. `409 grant_already_revoked`.
    */
-  revokeGrant(grantId: string, reason?: string): Promise<GrantRevoked> {
-    return this.http.adminPost<GrantRevoked>(`/admin/grants/${encodeURIComponent(grantId)}/revoke`,
+  async revokeGrant(grantId: string, reason?: string): Promise<GrantRevoked> {
+    return this.http.adminPost<GrantRevoked>(`/admin/grants/${pathSegment(grantId)}/revoke`,
       reason === undefined ? {} : { reason });
   }
 
@@ -275,6 +276,6 @@ export class GrantsClient {
 }
 
 function requireSigner(signer: Signer | undefined): Signer {
-  if (!signer) throw new Error('requestTimeToken needs the bearer key\'s signer to sign the request');
+  if (!signer) throw new InvalidArgumentError('requestTimeToken needs the bearer key\'s signer to sign the request');
   return signer;
 }

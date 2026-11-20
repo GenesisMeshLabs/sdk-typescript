@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { canonicalJson, checkSignable } from './auth.js';
 import type { BoundaryClient, EvaluateParams } from './boundary.js';
 import type { EvidenceStoreClient, RecordSubmission } from './evidence_store.js';
-import { GenesisMeshError, NetworkError } from './errors.js';
+import { GenesisMeshError, NetworkError, InvalidArgumentError } from './errors.js';
 import {
   checkMetadataOnly, MAX_METADATA_BYTES, SecretMaterialError, type ExecutionRecorder, type PriorResource,
 } from './execution.js';
@@ -379,7 +379,7 @@ export async function governedAction<T>(
 ): Promise<GovernedActionResult<T> | BreakGlassResult<T>> {
   const { resource_id, resource_action, prior_resource, verify, breakGlass, ...evaluateParams } = params;
   if ((resource_id === undefined) !== (resource_action === undefined)) {
-    throw new Error('resource_id and resource_action go together');
+    throw new InvalidArgumentError('resource_id and resource_action go together');
   }
   if (!verify?.operatorPublicKeys || naKeysAt(verify.operatorPublicKeys, null).length === 0) {
     throw new DecisionVerificationError('verification_keys_required');
@@ -495,7 +495,7 @@ async function checkBreakGlass(
   if (!store.recordOutbox) {
     throw new GenesisMeshError('breakGlass needs a record outbox (ClientOptions.recordOutbox)', 'record_outbox_required', 0);
   }
-  if (params.resource_id === undefined) throw new Error('breakGlass needs resource_id and resource_action');
+  if (params.resource_id === undefined) throw new InvalidArgumentError('breakGlass needs resource_id and resource_action');
   // An agreement-based evaluation rests on the agreement, which a break-glass record does
   // not carry: the NA could not judge it after the fact.
   if (typeof params.attestation_id !== 'string' || !params.attestation_id) {
@@ -772,11 +772,11 @@ export async function cancelByRotatingForward<T>(
   const { resource_action = 'rotate', ...rotation } = options.rotation;
   // 1.9.0: a forward rotation rotates or updates the remediation's resource; anything else is refused before it runs.
   if (resource_action !== 'rotate' && resource_action !== 'update') {
-    throw new Error(`a forward rotation's action is rotate or update, not ${String(resource_action)}`);
+    throw new InvalidArgumentError(`a forward rotation's action is rotate or update, not ${String(resource_action)}`);
   }
   const named = (rotation as { resource_id?: unknown }).resource_id;
   if (named !== undefined && named !== subject.resource_id) {
-    throw new Error(`the rotation's resource is the remediation's (${subject.resource_id}), not ${String(named)}`);
+    throw new InvalidArgumentError(`the rotation's resource is the remediation's (${subject.resource_id}), not ${String(named)}`);
   }
   // A record outbox that cannot be read fails here, before anything runs.
   if (clients.evidenceStore.recordOutbox) await clients.evidenceStore.recordOutbox.list();
@@ -879,8 +879,8 @@ export async function urgentAction<T>(
 ): Promise<UrgentActionResult<T>> {
   const { emergency, breakGlass: _ignored, ...ordinary } = params;
   // 1.9.0: refused before anything is evaluated.
-  if (typeof emergency?.capability !== 'string' || !emergency.capability) throw new Error('the emergency capability is required');
-  if (!Array.isArray(emergency.expectedPolicies)) throw new Error('the emergency policies are required');
+  if (typeof emergency?.capability !== 'string' || !emergency.capability) throw new InvalidArgumentError('the emergency capability is required');
+  if (!Array.isArray(emergency.expectedPolicies)) throw new InvalidArgumentError('the emergency policies are required');
   const { expectedPolicyIds: _ordinaryIds, ...ordinaryVerify } = ordinary.verify;
   const parameter = emergency.justificationParameter ?? 'justification';
   const urgent: GovernedActionParams & { breakGlass: BreakGlassOptions } = {

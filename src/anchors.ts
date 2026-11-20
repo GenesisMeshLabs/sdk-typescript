@@ -13,6 +13,7 @@
  */
 
 import { canonicalJson, defineMember, sha256Hex, verifyCanonical } from './auth.js';
+import { InvalidArgumentError } from './errors.js';
 import { entryDigest } from './canonical.js';
 import { naSignatureAt, type NAKeys } from './key-history.js';
 import type {
@@ -71,7 +72,7 @@ export interface VerifyAnchorsOptions {
 /** Check that every item is a well-formed anchor; throws otherwise (parse anchors before verifying them). */
 export function parseAnchors(items: readonly unknown[]): StoreAnchor[] {
   for (const item of items) {
-    if (!validAnchor(item)) throw new Error('invalid store anchor');
+    if (!validAnchor(item)) throw new InvalidArgumentError('invalid store anchor');
   }
   return items as StoreAnchor[];
 }

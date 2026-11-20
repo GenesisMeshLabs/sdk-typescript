@@ -1,4 +1,5 @@
 import type { HttpTransport } from './client.js';
+import { pathSegment } from './errors.js';
 import type {
   AttestationList,
   AttestationRecord,
@@ -51,12 +52,12 @@ export class AttestationClient {
   }
 
   /** Revoke a membership attestation by ID (admin). */
-  revoke(
+  async revoke(
     attestationId: string,
     params: RevokeAttestationParams = {},
   ): Promise<AttestationRevocation> {
     return this.http.adminPost<AttestationRevocation>(
-      `/admin/attestations/${encodeURIComponent(attestationId)}/revoke`,
+      `/admin/attestations/${pathSegment(attestationId)}/revoke`,
       params,
     );
   }
@@ -73,8 +74,8 @@ export class AttestationClient {
    * it is, and 404 otherwise. An NA 1.10.0 gives the attestation to a signed
    * read only: without a signing key, use `getStatus`.
    */
-  get(attestationId: string): Promise<AttestationRecord> {
-    const path = `/attestations/${encodeURIComponent(attestationId)}`;
+  async get(attestationId: string): Promise<AttestationRecord> {
+    const path = `/attestations/${pathSegment(attestationId)}`;
     return this.http.canSign
       ? this.http.adminGet<AttestationRecord>(path)
       : this.http.publicGet<AttestationRecord>(path);
@@ -85,8 +86,8 @@ export class AttestationClient {
    * `status`, `revoked_at`, `revocation_reason`, `reissued_from` and
    * `superseded_by`. An NA before 1.10.0 also returns the attestation.
    */
-  getStatus(attestationId: string): Promise<AttestationStatusRecord> {
-    return this.http.publicGet<AttestationStatusRecord>(`/attestations/${encodeURIComponent(attestationId)}`);
+  async getStatus(attestationId: string): Promise<AttestationStatusRecord> {
+    return this.http.publicGet<AttestationStatusRecord>(`/attestations/${pathSegment(attestationId)}`);
   }
 
   /**

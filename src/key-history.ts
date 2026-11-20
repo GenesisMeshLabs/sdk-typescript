@@ -27,6 +27,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { decodeBase64 } from './auth.js';
 import { receivedCanonical, signedAsReceived, strictRefusal, withoutUnknownFields } from './strict.js';
 import type { Signature } from './types.js';
 import { isObject, timestamp, timestampMicros, validGenesis, validKeySuccession } from './validation.js';
@@ -366,8 +367,7 @@ export function successionSignedBy(record: KeySuccessionRecord, publicKey: strin
 
 /** True when `value` is a base64 Ed25519 public key (32 bytes). */
 export function validPublicKey(value: unknown): boolean {
-  if (typeof value !== 'string' || value.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return false;
-  return Buffer.from(value, 'base64').length === 32;
+  return decodeBase64(value)?.length === 32;
 }
 
 export interface KeyHistoryFailure {

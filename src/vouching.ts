@@ -12,6 +12,7 @@
  */
 
 import { validGrant } from './grants.js';
+import { InvalidArgumentError } from './errors.js';
 import { type NAKeyHistory, recordOutlivesKey } from './key-history.js';
 import { signedAsReceived, strictRefusal } from './strict.js';
 import { isObject, timestampMicros, validAttestationRecord, validFeed, validTreaty } from './validation.js';
@@ -56,7 +57,7 @@ export function naRecordRefusal(
   model: string, raw: unknown, history: NAKeyHistory, options: { now?: string | Date } = {},
 ): NARecordRefusal | null {
   const field = NA_VOUCHING_TIME_FIELDS[model];
-  if (field === undefined) throw new RangeError(`${model} is not a kind the vouching horizon applies to`);
+  if (field === undefined) throw new InvalidArgumentError(`${model} is not a kind the vouching horizon applies to`);
   if (!isObject(raw) || typeof raw[field] !== 'string') return 'invalid_signature';
   const at = timestampMicros(raw[field] as string);
   if (Number.isNaN(at)) return 'invalid_signature';
