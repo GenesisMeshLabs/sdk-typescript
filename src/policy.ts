@@ -1,4 +1,4 @@
-import type { HttpTransport } from './client.js';
+import { listIn, type HttpTransport } from './client.js';
 import type {
   ActivePolicyStatus,
   BoundaryPolicy,
@@ -36,7 +36,7 @@ export class PolicyClient {
   /** Every stored version of every policy (admin). */
   async list(): Promise<PolicyVersionSummary[]> {
     const body = await this.http.adminGet<{ policies: PolicyVersionSummary[] }>('/admin/boundary-policies');
-    return body.policies;
+    return listIn<PolicyVersionSummary>(body, 'policies');
   }
 
   /** Active set, its health, and the enforcement mode (admin). */

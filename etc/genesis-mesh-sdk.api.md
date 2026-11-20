@@ -2682,7 +2682,7 @@ export class HealthClient {
     liveness(): Promise<{
         status: string;
     }>;
-    readiness(): Promise<Readiness>;
+    readiness(options?: ReadinessOptions): Promise<Readiness>;
 }
 
 // @public (undocumented)
@@ -3796,6 +3796,11 @@ export interface ReadinessDatabase {
     schema_version?: number;
     // (undocumented)
     writable: boolean;
+}
+
+// @public
+export interface ReadinessOptions {
+    signed?: boolean;
 }
 
 // @public (undocumented)

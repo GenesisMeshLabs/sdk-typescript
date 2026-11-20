@@ -479,6 +479,38 @@ export class HttpTransport {
     if (!response.ok) {
       throw refused(fromHttpError(response.status, (data ?? {}) as Record<string, unknown>));
     }
+    // Every route answers a JSON object. A success of another kind (`null`, a list, a string), or the
+    // NA's error envelope under a success status, is what something answering in the NA's place
+    // gives: an answer this SDK cannot read, not a result.
+    if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+      throw unreadAnswer(response.status, `the answer is ${data === null ? 'null' : Array.isArray(data) ? 'a list' : `a ${typeof data}`}, not an object`);
+    }
+    const envelope = (data as { error?: unknown }).error;
+    if (typeof envelope === 'object' && envelope !== null && typeof (envelope as { code?: unknown }).code === 'string') {
+      throw unreadAnswer(response.status, `a success status carries the error ${(envelope as { code: string }).code}`);
+    }
     return data as T;
   }
+}
+
+/** The error for a success answer this SDK cannot read as what the route returns: the NA answered, and may have acted. */
+export function unreadAnswer(status: number, detail: string): NetworkError {
+  return new NetworkError(`HTTP ${status}: ${detail}`, 'response_body_unreadable');
+}
+
+/** A page as the route answers it, once its list is seen to be one (`listIn`). */
+export async function withList<T extends object>(answer: Promise<T>, field: string): Promise<T> {
+  const page = await answer;
+  listIn(page, field);
+  return page;
+}
+
+/**
+ * The list a route answers under `field`. An answer without it (`{}`, or the field as another
+ * kind) is not the route's: it would otherwise read as `undefined` where a list is promised.
+ */
+export function listIn<T>(body: object, field: string): T[] {
+  const list = (body as Record<string, unknown>)[field];
+  if (!Array.isArray(list)) throw unreadAnswer(200, `the answer has no list of ${field}`);
+  return list as T[];
 }

@@ -6,7 +6,7 @@
  */
 
 import type { Signer } from './auth.js';
-import type { HttpTransport } from './client.js';
+import { listIn, unreadAnswer, withList, type HttpTransport } from './client.js';
 import type { RecordSubmission } from './evidence_store.js';
 import {
   signTimeTokenRequest,
@@ -188,7 +188,7 @@ export class GrantsClient {
     } catch (err) {
       return Promise.reject(err);
     }
-    return this.http.adminGet<GrantList>('/admin/grants', { ...params });
+    return withList(this.http.adminGet<GrantList>('/admin/grants', { ...params }), 'grants');
   }
 
   /** Every grant, newest first, following pages (admin, read tier; 1.9.0). */
@@ -196,7 +196,7 @@ export class GrantsClient {
     let before: string | undefined;
     for (;;) {
       const page: GrantList = await this.listGrants({ ...params, ...(before !== undefined ? { before } : {}) });
-      yield* page.grants;
+      yield* listIn(page, 'grants') as typeof page.grants;
       if (page.next_before === null || page.next_before === undefined || page.grants.length === 0) return;
       if (page.next_before === before) throw new Error('grant list cursor did not advance');
       before = page.next_before;
@@ -219,7 +219,7 @@ export class GrantsClient {
     } catch (err) {
       return Promise.reject(err);
     }
-    return this.http.adminGet<GrantUses>(`/admin/grants/${encodeURIComponent(grantId)}/uses`, { ...params });
+    return withList(this.http.adminGet<GrantUses>(`/admin/grants/${encodeURIComponent(grantId)}/uses`, { ...params }), 'uses');
   }
 
   /** A grant's whole use chain, newest first, following pages (admin, read tier; 1.9.0). */
@@ -229,7 +229,7 @@ export class GrantsClient {
       const page: GrantUses = await this.listGrantUses(grantId, {
         ...(limit !== undefined ? { limit } : {}), ...(before !== undefined ? { before } : {}),
       });
-      yield* page.uses;
+      yield* listIn(page, 'uses') as typeof page.uses;
       if (page.next_before === null || page.next_before === undefined || page.uses.length === 0) return;
       if (page.next_before === before) throw new Error('use chain cursor did not advance');
       before = page.next_before;
@@ -258,6 +258,7 @@ export class GrantsClient {
     const request = 'signature' in input && input.signature ? input as TimeTokenRequest
       : await signTimeTokenRequest(input as TimeTokenRequestInput, requireSigner(signer));
     const body = await this.http.publicPost<{ time_token: TimeToken }>('/grants/time-tokens', { request }, true);
+    if (typeof body.time_token !== 'object' || body.time_token === null) throw unreadAnswer(200, 'the answer holds no time token');
     return body.time_token;
   }
 

@@ -533,7 +533,8 @@ describe('GrantsClient routes (v1.6.0)', () => {
     ['revokeGrant', 'POST', 'http://na/admin/grants/g%2F1/revoke', true, (gm: GenesisMeshClient) => gm.grants.revokeGrant('g/1', 'lost'), { reason: 'lost' }],
     ['submitGrantUse', 'POST', 'http://na/evidence/grant-executions', false, (gm: GenesisMeshClient) => gm.grants.submitGrantUse({ use_id: 'u' } as GrantExecutionEvidence), { evidence: { use_id: 'u' } }],
   ] as const)('%s', async (_name, method, url, admin, call, body) => {
-    const { fetch, gm } = client({ ok: true });
+    // Lists and pages are read as such: the stand-in answer carries each route's list.
+    const { fetch, gm } = client({ ok: true, grants: [], uses: [], entries: [] });
     await call(gm);
     expect(sent(fetch)).toEqual({ url, method, admin, body });
   });

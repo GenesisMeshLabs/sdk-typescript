@@ -1,7 +1,7 @@
 import type { StoreAnchor } from './anchors.js';
 import type { ArchiveRecord, AuditPackManifest, AuditPackResponse } from './audit-pack.js';
 import { checkMetadataOnly, SecretMaterialError } from './execution.js';
-import type { HttpTransport } from './client.js';
+import { listIn, unreadAnswer, withList, type HttpTransport } from './client.js';
 import { executionDigest } from './canonical.js';
 import { GenesisMeshError, NetworkError, NotFoundError } from './errors.js';
 import {
@@ -790,7 +790,7 @@ export class EvidenceStoreClient {
    * `next_after`, or use `allRemediations`.
    */
   listRemediations(params: RemediationQueueParams = {}): Promise<RemediationQueue> {
-    return this.http.adminGet<RemediationQueue>('/admin/evidence/remediations', { ...params });
+    return withList(this.http.adminGet<RemediationQueue>('/admin/evidence/remediations', { ...params }), 'remediations');
   }
 
   /** Every remediation state in `state` (default: the open ones), following pages (admin, read tier; v1.4.0). */
@@ -798,7 +798,7 @@ export class EvidenceStoreClient {
     let after: string | undefined;
     for (;;) {
       const page: RemediationQueue = await this.listRemediations({ ...params, ...(after !== undefined ? { after } : {}) });
-      yield* page.remediations;
+      yield* listIn(page, 'remediations') as typeof page.remediations;
       if (page.next_after === null || page.next_after === undefined) return;
       if (page.next_after === after) throw new Error('remediation queue cursor did not advance');
       after = page.next_after;
@@ -918,7 +918,7 @@ export class EvidenceStoreClient {
    * `next_after_sequence`); `allResourceChanges` follows the pages.
    */
   resourceChanges(resourceId: string, params: ResourceChangesParams = {}): Promise<ResourceChanges> {
-    return this.http.adminGet<ResourceChanges>(`/admin/evidence/changes/${resourcePath(resourceId)}`, { ...params });
+    return withList(this.http.adminGet<ResourceChanges>(`/admin/evidence/changes/${resourcePath(resourceId)}`, { ...params }), 'changes');
   }
 
   /**
@@ -932,7 +932,7 @@ export class EvidenceStoreClient {
       const page: ResourceChanges = await this.resourceChanges(resourceId, {
         ...(limit !== undefined ? { limit } : {}), ...(after !== undefined ? { after_sequence: after } : {}),
       });
-      yield* page.changes;
+      yield* listIn(page, 'changes') as typeof page.changes;
       const next = page.next_after_sequence;
       if (next === null || next === undefined) {
         if (page.truncated) throw new Error('the resource has more changes than the NA returns; upgrade the NA to page them');
@@ -947,7 +947,7 @@ export class EvidenceStoreClient {
 
   /** Operator key holders, as the store records them (admin). */
   async operatorHolders(): Promise<OperatorKeyHolder[]> {
-    return (await this.http.adminGet<{ holders: OperatorKeyHolder[] }>('/admin/evidence/operator-holders')).holders;
+    return listIn<OperatorKeyHolder>(await this.http.adminGet<{ holders: OperatorKeyHolder[] }>('/admin/evidence/operator-holders'), 'holders');
   }
 
   /** Propose a new holder for an operator key (admin, privileged); a key of another holder approves it. */
@@ -1146,7 +1146,7 @@ export class EvidenceStoreClient {
 
   /** Search stored entries (admin). Use `next_after_sequence` as the next `after_sequence`. */
   search(params: EvidenceSearchParams = {}): Promise<EvidenceSearchResult> {
-    return this.http.adminGet<EvidenceSearchResult>('/admin/evidence', { ...params });
+    return withList(this.http.adminGet<EvidenceSearchResult>('/admin/evidence', { ...params }), 'entries');
   }
 
   /** Every matching entry, following pages (admin). */
@@ -1157,7 +1157,7 @@ export class EvidenceStoreClient {
       if (page.next_after_sequence !== null && (!Number.isSafeInteger(page.next_after_sequence) || page.next_after_sequence <= after)) {
         throw new Error('evidence search cursor did not advance');
       }
-      yield* page.entries;
+      yield* listIn(page, 'entries') as typeof page.entries;
       after = page.next_after_sequence;
     }
   }
@@ -1174,12 +1174,12 @@ export class EvidenceStoreClient {
 
   /** One resource's full history, decision to execution, verified by the NA (admin). */
   resourceHistory(resourceId: string): Promise<ResourceHistory> {
-    return this.http.adminGet<ResourceHistory>(`/admin/evidence/resources/${resourcePath(resourceId)}`);
+    return withList(this.http.adminGet<ResourceHistory>(`/admin/evidence/resources/${resourcePath(resourceId)}`), 'entries');
   }
 
   /** A vendor's decisions and the evidence under them, verified by the NA (admin). */
   vendorHistory(vendorId: string): Promise<VendorHistory> {
-    return this.http.adminGet<VendorHistory>(`/admin/evidence/vendors/${encodeURIComponent(vendorId)}`);
+    return withList(this.http.adminGet<VendorHistory>(`/admin/evidence/vendors/${encodeURIComponent(vendorId)}`), 'entries');
   }
 
   /** One page of `gm.evidence.event` JSON Lines, unparsed (admin). */
@@ -1213,7 +1213,7 @@ export class EvidenceStoreClient {
   /** Registered executor keys, retired keys included (admin). */
   async listExecutorKeys(): Promise<ExecutorKeyRecord[]> {
     const body = await this.http.adminGet<{ executor_keys: ExecutorKeyRecord[] }>('/admin/evidence/executor-keys');
-    return body.executor_keys;
+    return listIn<ExecutorKeyRecord>(body, 'executor_keys');
   }
 
   /** Register a controller's executor signing key (admin, privileged). */
@@ -1254,7 +1254,7 @@ export class EvidenceStoreClient {
     } catch (err) {
       return Promise.reject(err);
     }
-    return this.http.adminGet<AnchorPage>('/admin/evidence/anchors', { ...params });
+    return withList(this.http.adminGet<AnchorPage>('/admin/evidence/anchors', { ...params }), 'anchors');
   }
 
   /**
@@ -1305,7 +1305,7 @@ export class EvidenceStoreClient {
 
   /** Archive records and how far they cover the store (admin, read tier; v1.5.0). */
   archives(): Promise<ArchiveList> {
-    return this.http.adminGet<ArchiveList>('/admin/evidence/archives');
+    return withList(this.http.adminGet<ArchiveList>('/admin/evidence/archives'), 'archives');
   }
 
   /**
@@ -1337,6 +1337,11 @@ export class EvidenceStoreClient {
   async resourceHead(resourceId: string): Promise<ResourceHead | null> {
     try {
       const head = await this.storedResourceHead(resourceId);
+      // A head without a position or a digest is not the NA's: a record chained from it would be refused for good.
+      if (!Number.isSafeInteger(head.resource_sequence) || head.resource_sequence < 1
+        || typeof head.record_digest !== 'string' || !head.record_digest) {
+        throw unreadAnswer(200, `the answer names no head for resource ${resourceId}`);
+      }
       return { resource_sequence: head.resource_sequence, record_digest: head.record_digest };
     } catch (err) {
       if (!(err instanceof NotFoundError)) throw err;
