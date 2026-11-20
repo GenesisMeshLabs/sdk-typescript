@@ -498,6 +498,13 @@ export function unreadAnswer(status: number, detail: string): NetworkError {
   return new NetworkError(`HTTP ${status}: ${detail}`, 'response_body_unreadable');
 }
 
+/** A page as the route answers it, once its list is seen to be one (`listIn`). */
+export async function withList<T extends object>(answer: Promise<T>, field: string): Promise<T> {
+  const page = await answer;
+  listIn(page, field);
+  return page;
+}
+
 /**
  * The list a route answers under `field`. An answer without it (`{}`, or the field as another
  * kind) is not the route's: it would otherwise read as `undefined` where a list is promised.

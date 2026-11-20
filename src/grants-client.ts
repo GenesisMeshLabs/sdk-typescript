@@ -6,7 +6,7 @@
  */
 
 import type { Signer } from './auth.js';
-import { listIn, unreadAnswer, type HttpTransport } from './client.js';
+import { listIn, unreadAnswer, withList, type HttpTransport } from './client.js';
 import type { RecordSubmission } from './evidence_store.js';
 import {
   signTimeTokenRequest,
@@ -188,7 +188,7 @@ export class GrantsClient {
     } catch (err) {
       return Promise.reject(err);
     }
-    return this.http.adminGet<GrantList>('/admin/grants', { ...params });
+    return withList(this.http.adminGet<GrantList>('/admin/grants', { ...params }), 'grants');
   }
 
   /** Every grant, newest first, following pages (admin, read tier; 1.9.0). */
@@ -219,7 +219,7 @@ export class GrantsClient {
     } catch (err) {
       return Promise.reject(err);
     }
-    return this.http.adminGet<GrantUses>(`/admin/grants/${encodeURIComponent(grantId)}/uses`, { ...params });
+    return withList(this.http.adminGet<GrantUses>(`/admin/grants/${encodeURIComponent(grantId)}/uses`, { ...params }), 'uses');
   }
 
   /** A grant's whole use chain, newest first, following pages (admin, read tier; 1.9.0). */

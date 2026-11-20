@@ -1,7 +1,7 @@
 import type { StoreAnchor } from './anchors.js';
 import type { ArchiveRecord, AuditPackManifest, AuditPackResponse } from './audit-pack.js';
 import { checkMetadataOnly, SecretMaterialError } from './execution.js';
-import { listIn, unreadAnswer, type HttpTransport } from './client.js';
+import { listIn, unreadAnswer, withList, type HttpTransport } from './client.js';
 import { executionDigest } from './canonical.js';
 import { GenesisMeshError, NetworkError, NotFoundError } from './errors.js';
 import {
@@ -790,7 +790,7 @@ export class EvidenceStoreClient {
    * `next_after`, or use `allRemediations`.
    */
   listRemediations(params: RemediationQueueParams = {}): Promise<RemediationQueue> {
-    return this.http.adminGet<RemediationQueue>('/admin/evidence/remediations', { ...params });
+    return withList(this.http.adminGet<RemediationQueue>('/admin/evidence/remediations', { ...params }), 'remediations');
   }
 
   /** Every remediation state in `state` (default: the open ones), following pages (admin, read tier; v1.4.0). */
@@ -918,7 +918,7 @@ export class EvidenceStoreClient {
    * `next_after_sequence`); `allResourceChanges` follows the pages.
    */
   resourceChanges(resourceId: string, params: ResourceChangesParams = {}): Promise<ResourceChanges> {
-    return this.http.adminGet<ResourceChanges>(`/admin/evidence/changes/${resourcePath(resourceId)}`, { ...params });
+    return withList(this.http.adminGet<ResourceChanges>(`/admin/evidence/changes/${resourcePath(resourceId)}`, { ...params }), 'changes');
   }
 
   /**
@@ -1146,7 +1146,7 @@ export class EvidenceStoreClient {
 
   /** Search stored entries (admin). Use `next_after_sequence` as the next `after_sequence`. */
   search(params: EvidenceSearchParams = {}): Promise<EvidenceSearchResult> {
-    return this.http.adminGet<EvidenceSearchResult>('/admin/evidence', { ...params });
+    return withList(this.http.adminGet<EvidenceSearchResult>('/admin/evidence', { ...params }), 'entries');
   }
 
   /** Every matching entry, following pages (admin). */
@@ -1174,12 +1174,12 @@ export class EvidenceStoreClient {
 
   /** One resource's full history, decision to execution, verified by the NA (admin). */
   resourceHistory(resourceId: string): Promise<ResourceHistory> {
-    return this.http.adminGet<ResourceHistory>(`/admin/evidence/resources/${resourcePath(resourceId)}`);
+    return withList(this.http.adminGet<ResourceHistory>(`/admin/evidence/resources/${resourcePath(resourceId)}`), 'entries');
   }
 
   /** A vendor's decisions and the evidence under them, verified by the NA (admin). */
   vendorHistory(vendorId: string): Promise<VendorHistory> {
-    return this.http.adminGet<VendorHistory>(`/admin/evidence/vendors/${encodeURIComponent(vendorId)}`);
+    return withList(this.http.adminGet<VendorHistory>(`/admin/evidence/vendors/${encodeURIComponent(vendorId)}`), 'entries');
   }
 
   /** One page of `gm.evidence.event` JSON Lines, unparsed (admin). */
@@ -1254,7 +1254,7 @@ export class EvidenceStoreClient {
     } catch (err) {
       return Promise.reject(err);
     }
-    return this.http.adminGet<AnchorPage>('/admin/evidence/anchors', { ...params });
+    return withList(this.http.adminGet<AnchorPage>('/admin/evidence/anchors', { ...params }), 'anchors');
   }
 
   /**
@@ -1305,7 +1305,7 @@ export class EvidenceStoreClient {
 
   /** Archive records and how far they cover the store (admin, read tier; v1.5.0). */
   archives(): Promise<ArchiveList> {
-    return this.http.adminGet<ArchiveList>('/admin/evidence/archives');
+    return withList(this.http.adminGet<ArchiveList>('/admin/evidence/archives'), 'archives');
   }
 
   /**

@@ -1,5 +1,5 @@
 import { SecretMaterialError, secretMaterial } from './execution.js';
-import type { HttpTransport } from './client.js';
+import { unreadAnswer, type HttpTransport } from './client.js';
 import type {
   AgreementRecord,
   BoundaryDecision,
@@ -77,7 +77,11 @@ export class BoundaryClient {
     // for request_parameters plus attributes, `invalid_context`), not the 16 KB limit of evidence metadata.
     const reason = secretMaterial({ ...params.context });
     if (reason) throw new SecretMaterialError(reason);
-    return this.http.adminPost<BoundaryEvaluation>('/admin/boundary/evaluate', params);
+    const evaluation = await this.http.adminPost<BoundaryEvaluation>('/admin/boundary/evaluate', params);
+    if (typeof evaluation.decision !== 'object' || evaluation.decision === null) {
+      throw unreadAnswer(200, 'the evaluation answer holds no decision');
+    }
+    return evaluation;
   }
 
   /** Verify a boundary decision signature (unauthenticated). */

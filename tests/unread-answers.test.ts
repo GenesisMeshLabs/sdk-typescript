@@ -54,6 +54,45 @@ describe('a success that is not what the route returns', () => {
     await expect(answering(200, { policies: [] }).gm.policy.list()).resolves.toEqual([]);
   });
 
+  it('every call that answers a page needs its list, and so does every pager over it', async () => {
+    const pages: [string, (gm: GenesisMeshClient) => Promise<unknown>][] = [
+      ['search', gm => gm.evidenceStore.search()],
+      ['iterate', async gm => { for await (const e of gm.evidenceStore.iterate()) void e; }],
+      ['latestCheckpoint', gm => gm.evidenceStore.latestCheckpoint()],
+      ['resourceStates', gm => gm.evidenceStore.resourceStates()],
+      ['anchors', gm => gm.evidenceStore.anchors()],
+      ['allAnchors', gm => gm.evidenceStore.allAnchors()],
+      ['archives', gm => gm.evidenceStore.archives()],
+      ['listRemediations', gm => gm.evidenceStore.listRemediations()],
+      ['resourceChanges', gm => gm.evidenceStore.resourceChanges('kv:v/s')],
+      ['resourceHistory', gm => gm.evidenceStore.resourceHistory('kv:v/s')],
+      ['vendorHistory', gm => gm.evidenceStore.vendorHistory('vendor')],
+      ['listGrants', gm => gm.grants.listGrants()],
+      ['listGrantUses', gm => gm.grants.listGrantUses('g')],
+    ];
+    for (const body of [{}, { next_after_sequence: null, next_after_anchor: null }, { entries: 'x', anchors: 'x', grants: 'x', uses: 'x', changes: 'x', remediations: 'x', archives: 'x' }]) {
+      for (const [name, call] of pages) {
+        const error = await call(answering(200, body).gm).then(() => null, e => e);
+        expect([name, error instanceof NetworkError, error?.code]).toEqual([name, true, 'response_body_unreadable']);
+      }
+    }
+  });
+
+  it('the head of a resource read from its history, for an older NA, needs the entries of that history', async () => {
+    const fetch = mockFetch(
+      { status: 404, body: { error: { code: 'not_found', message: 'no such route' } } },
+      { status: 200, body: { verification: { verified: true } } },
+    );
+    const gm = new GenesisMeshClient({ audience: 'TEST', baseUrl: 'http://local', signingKeyBase64: TEST_KEY.seedBase64, keyId: 'ops', fetch: fetch as unknown as typeof globalThis.fetch });
+    await expect(gm.evidenceStore.resourceHead('kv:v/s')).rejects.toMatchObject(unread);
+  });
+
+  it('an evaluation answer without a decision is not an evaluation', async () => {
+    for (const body of [{}, { justification_proof: {} }, { decision: null }, { decision: 'allow' }]) {
+      await expect(answering(200, body).gm.boundary.evaluate({ attestation_id: 'a', requested_capability: 'read' })).rejects.toMatchObject(unread);
+    }
+  });
+
   it('a resource head without a position or a digest is not a head', async () => {
     for (const body of [{}, { resource_id: 'kv:v/s' }, { resource_sequence: 0, record_digest: 'ab' },
       { resource_sequence: 2, record_digest: '' }, { resource_sequence: '2', record_digest: 'ab' }]) {
@@ -90,8 +129,9 @@ describe('readiness', () => {
   });
 
   it('reports an endpoint that answers 200 without the checks as not ready', async () => {
+    // It answered: reachable, though not as an NA that is ready.
     const [endpoint] = await answering(200, { welcome: true }).gm.health.endpoints();
-    expect(endpoint).toMatchObject({ ready: false });
+    expect(endpoint).toMatchObject({ reachable: true, ready: false });
     const [ready] = await answering(200, { status: 'ready', ...checks }).gm.health.endpoints();
     expect(ready).toMatchObject({ reachable: true, ready: true });
   });

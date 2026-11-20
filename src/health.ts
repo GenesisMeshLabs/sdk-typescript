@@ -74,8 +74,10 @@ export class HealthClient {
           error: `HTTP ${status}`,
         };
       } catch (err) {
-        // An endpoint that answers with a redirect is there, but it is not an NA that is ready.
-        const answered = (err as { code?: string }).code === 'unexpected_redirect';
+        // An endpoint that answers with a redirect, or with a 200 that is not the NA's, is there,
+        // but it is not an NA that is ready.
+        const code = (err as { code?: string }).code;
+        const answered = code === 'unexpected_redirect' || code === 'response_body_unreadable';
         return { base_url: baseUrl, reachable: answered, ready: false, error: (err as Error).message };
       }
     }));
